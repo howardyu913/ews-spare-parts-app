@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+
+{% block title %}Login - EWS Spare Parts Tracking{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-5 col-lg-4">
+        <div class="card login-card shadow">
+            <div class="card-header text-center bg-primary text-white">
+                <h4 class="mb-0"><i class="fas fa-boxes me-2"></i>EWS Spare Parts</h4>
+                <small>Tracking System</small>
+            </div>
+            <div class="card-body p-4">
+                <h5 class="card-title text-center mb-4">Login</h5>
+                <form method="POST" action="{{ url_for('login') }}">
+                    <div class="mb-3">
+                        <label for="username" class="form-label">Username</label>
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="fas fa-user"></i></span>
+                            <input type="text" class="form-control" id="username" name="username" required autofocus>
+                        </div>
+                    </div>
+                    <div class="mb-4">
+                        <label for="password" class="form-label">Password</label>
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="fas fa-lock"></i></span>
+                            <input type="password" class="form-control" id="password" name="password" required>
+                        </div>
+                    </div>
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary btn-lg">
+                            <i class="fas fa-sign-in-alt me-2"></i>Login
+                        </button>
+                    </div>
+                </form>
+            </div>
+            <div class="card-footer text-center bg-light">
+                <small class="text-muted">
+                    <i class="fas fa-info-circle me-1"></i>
+                    Default accounts:<br>
+                    PHX: phx_admin / phx123<br>
+                    YCH: ych_user / ych123<br>
+                    EWS: ews_joel / ews123, ews_tina / ews123
+                </small>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

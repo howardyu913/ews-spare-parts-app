@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+
+{% block title %}Create Order - EWS Spare Parts Tracking{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card shadow">
+            <div class="card-header bg-success text-white">
+                <h4 class="mb-0"><i class="fas fa-plus me-2"></i>Create New Order</h4>
+            </div>
+            <div class="card-body p-4">
+                <form method="POST" action="{{ url_for('create_order') }}" enctype="multipart/form-data">
+                    <div class="mb-3">
+                        <label for="pi_number" class="form-label">PI Number <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="fas fa-hashtag"></i></span>
+                            <input type="text" class="form-control" id="pi_number" name="pi_number" 
+                                   placeholder="e.g., MY26PI-26SP-EWS" required>
+                        </div>
+                        <div class="form-text">Enter the unique PI number for this order.</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="country" class="form-label">Country/Region <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="fas fa-globe"></i></span>
+                            <select class="form-select" id="country" name="country" required>
+                                <option value="" selected disabled>Select Country/Region</option>
+                                <option value="Sweden">Sweden</option>
+                                <option value="Switzerland">Switzerland</option>
+                                <option value="EU">EU (Norway)</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label for="excel_file" class="form-label">Spare Parts Excel Template</label>
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="fas fa-file-excel"></i></span>
+                            <input type="file" class="form-control" id="excel_file" name="excel_file" 
+                                   accept=".xlsx,.xls">
+                        </div>
+                        <div class="form-text">
+                            Upload the spare parts order template (.xlsx or .xls). 
+                            <a href="#" data-bs-toggle="modal" data-bs-target="#templateModal">View template format</a>
+                        </div>
+                    </div>
+                    
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn btn-success btn-lg">
+                            <i class="fas fa-check me-2"></i>Create Order
+                        </button>
+                        <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary">
+                            <i class="fas fa-arrow-left me-2"></i>Back to Dashboard
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Template Format Modal -->
+<div class="modal fade" id="templateModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Excel Template Format</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>The Excel template should have the following columns:</p>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Column</th>
+                                <th>Header</th>
+                                <th>Description</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>A</td><td>Part</td><td>Part name (English)</td></tr>
+                            <tr><td>B</td><td>Part No.</td><td>Part number</td></tr>
+                            <tr><td>C</td><td>SKU-PHX</td><td>PHX SKU code</td></tr>
+                            <tr><td>D</td><td>SKU-EWS</td><td>EWS SKU code</td></tr>
+                            <tr><td>E</td><td>Free Quantity</td><td>Free quantity</td></tr>
+                            <tr><td>F</td><td>Qty.</td><td>Paid quantity</td></tr>
+                            <tr><td>G</td><td>Total</td><td>Total quantity</td></tr>
+                            <tr><td>H</td><td>Unit Price</td><td>Unit price (USD)</td></tr>
+                            <tr><td>I</td><td>Amount</td><td>Total amount (USD)</td></tr>
+                            <tr><td>J</td><td>物料名称</td><td>Material name (Chinese)</td></tr>
+                            <tr><td>K</td><td>供应商</td><td>Supplier</td></tr>
+                            <tr><td>L</td><td>表面</td><td>Surface</td></tr>
+                            <tr><td>M</td><td>材质</td><td>Material</td></tr>
+                            <tr><td>N</td><td>规格描述</td><td>Specification description</td></tr>
+                            <tr><td>O</td><td>型号</td><td>Model (Chinese)</td></tr>
+                            <tr><td>P</td><td>数量</td><td>Quantity</td></tr>
+                            <tr><td>Q</td><td>备注</td><td>Remarks</td></tr>
+                            <tr><td>R</td><td>下单日期</td><td>Order date</td></tr>
+                            <tr><td>S</td><td>交期</td><td>Delivery date</td></tr>
+                            <tr><td>T</td><td>Deliver Time</td><td>Deliver time</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

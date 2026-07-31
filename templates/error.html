@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+
+{% block title %}Error {{ error_code }} - EWS Spare Parts Tracking{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6 text-center">
+        <div class="error-page py-5">
+            <i class="fas fa-exclamation-circle fa-5x text-danger mb-4"></i>
+            <h1 class="display-1">{{ error_code }}</h1>
+            <h3 class="mb-4">{{ error_message }}</h3>
+            <a href="{{ url_for('dashboard') }}" class="btn btn-primary btn-lg">
+                <i class="fas fa-home me-2"></i>Back to Dashboard
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}
