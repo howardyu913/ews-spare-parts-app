@@ -759,7 +759,14 @@ def server_error(e):
     return render_template('error.html', error_code=500, error_message='Server error'), 500
 
 
-# ====== Start ======
+# ====== Startup Init ======
+# Initialize database on startup (for both local dev and production/gunicorn)
+init_db()
+
+# Ensure uploads directory exists
+os.makedirs(str(UPLOAD_FOLDER), exist_ok=True)
+
+
+# ====== Local Dev Entry Point ======
 if __name__ == '__main__':
-    init_db()
     app.run(debug=True, host='0.0.0.0', port=5001)
