@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+
+{% block title %}SKU Search - EWS Spare Parts Tracking{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col">
+        <h2><i class="fas fa-search me-2 text-info"></i>SKU Search</h2>
+        <p class="text-muted">Search by SKU-PHX or SKU-EWS to find parts and their delivery status</p>
+    </div>
+</div>
+
+<!-- Search Form -->
+<div class="row mb-4">
+    <div class="col-md-8 mx-auto">
+        <div class="card">
+            <div class="card-body">
+                <form action="{{ url_for('search_sku') }}" method="GET">
+                    <div class="input-group input-group-lg">
+                        <span class="input-group-text"><i class="fas fa-barcode"></i></span>
+                        <input type="text" name="q" class="form-control" placeholder="Enter SKU-PHX or SKU-EWS..." value="{{ query }}" autofocus>
+                        <button type="submit" class="btn btn-info"><i class="fas fa-search me-1"></i>Search</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Results -->
+{% if query %}
+<div class="row mb-3">
+    <div class="col">
+        <h5>Results for "<span class="text-primary">{{ query }}</span>" <span class="badge bg-secondary">{{ results|length }} found</span></h5>
+    </div>
+</div>
+
+{% if results %}
+<div class="row">
+    <div class="col">
+        <div class="card">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>SKU-PHX</th>
+                                <th>SKU-EWS</th>
+                                <th>Part Name</th>
+                                <th>Part No.</th>
+                                <th>PI Number</th>
+                                <th>Country</th>
+                                <th>Qty</th>
+                                <th>Amount</th>
+                                <th>Deliver Time</th>
+                                <th>Order Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r in results %}
+                            <tr>
+                                <td class="font-monospace">{{ r.sku_phx or '-' }}</td>
+                                <td class="font-monospace">{{ r.sku_ews or '-' }}</td>
+                                <td>{{ r.part_name or '-' }}</td>
+                                <td>{{ r.part_no or '-' }}</td>
+                                <td><a href="{{ url_for('order_detail', order_id=r.order_id) }}" class="text-decoration-none">{{ r.pi_number }}</a></td>
+                                <td><span class="badge bg-light text-dark">{{ r.country }}</span></td>
+                                <td>{{ r.qty or 0 }}</td>
+                                <td>${{ "%.2f"|format(r.amount or 0) }}</td>
+                                <td class="text-center">
+                                    {% if r.is_delivered %}
+                                    <span class="badge bg-success"><i class="fas fa-check me-1"></i>Delivered</span>
+                                    {% else %}
+                                    <span class="text-muted">{{ r.deliver_time }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge" style="background-color: {{ 
+                                        {'PI Confirmed': '#3498db', 'Order Placed': '#9b59b6', 
+                                         'Order Processing': '#f39c12', 'Order Delivered': '#e67e22', 
+                                         'Order Ready': '#27ae60'}.get(r.order_status, '#95a5a6') 
+                                    }}">{{ r.order_status }}</span>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="text-center py-5">
+    <i class="fas fa-search fa-4x text-muted mb-3"></i>
+    <h4 class="text-muted">No parts found</h4>
+    <p>Try a different SKU keyword.</p>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

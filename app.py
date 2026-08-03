@@ -6,7 +6,7 @@ EWS免登录访问，PHX独立登录入口
 
 import os
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import wraps
 from pathlib import Path
 
@@ -33,8 +33,8 @@ ALLOWED_EXTENSIONS = {'xlsx', 'xls'}
 def init_db():
     conn = sqlite3.connect(str(DB_PATH))
     c = conn.cursor()
-    
-    c.execute('''
+
+    c.execute("""
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT UNIQUE NOT NULL,
@@ -43,24 +43,28 @@ def init_db():
             email TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
-    ''')
-    
-    c.execute('''
+    """)
+
+    c.execute("""
         CREATE TABLE IF NOT EXISTS orders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             pi_number TEXT UNIQUE NOT NULL,
             country TEXT NOT NULL CHECK(country IN ('Sweden', 'Switzerland', 'EU')),
             status TEXT NOT NULL DEFAULT 'PI Confirmed',
             progress INTEGER DEFAULT 10,
+            plan_pi_date TEXT,
+            plan_placed_date TEXT,
+            plan_delivered_date TEXT,
+            plan_ready_date TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             created_by INTEGER NOT NULL,
             excel_file TEXT,
             FOREIGN KEY (created_by) REFERENCES users(id)
         )
-    ''')
-    
-    c.execute('''
+    """)
+
+    c.execute("""
         CREATE TABLE IF NOT EXISTS order_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             order_id INTEGER NOT NULL,
@@ -71,9 +75,9 @@ def init_db():
             FOREIGN KEY (order_id) REFERENCES orders(id),
             FOREIGN KEY (changed_by) REFERENCES users(id)
         )
-    ''')
-    
-    c.execute('''
+    """)
+
+    c.execute("""
         CREATE TABLE IF NOT EXISTS spare_parts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             order_id INTEGER NOT NULL,
@@ -99,29 +103,29 @@ def init_db():
             deliver_time TEXT,
             FOREIGN KEY (order_id) REFERENCES orders(id)
         )
-    ''')
-    
-    # 兼容旧数据库：添加 progress 列（如果不存在）
-    try:
-        c.execute('SELECT progress FROM orders LIMIT 1')
-    except sqlite3.OperationalError:
-        c.execute('ALTER TABLE orders ADD COLUMN progress INTEGER DEFAULT 10')
-        # 为已有数据设置默认进度
-        for status, default_progress in [
-            ('PI Confirmed', 10), ('Order Placed', 20), ('Order Processing', 30),
-            ('Order Delivered', 90), ('Order Ready', 100)
-        ]:
-            c.execute('UPDATE orders SET progress = ? WHERE status = ?', (default_progress, status))
-    
+    """)
+
+    for col in ['progress', 'plan_pi_date', 'plan_placed_date', 'plan_delivered_date', 'plan_ready_date']:
+        try:
+            c.execute(f'SELECT {col} FROM orders LIMIT 1')
+        except sqlite3.OperationalError:
+            if col == 'progress':
+                c.execute(f'ALTER TABLE orders ADD COLUMN {col} INTEGER DEFAULT 10')
+                for status, default_progress in [
+                    ('PI Confirmed', 10), ('Order Placed', 20), ('Order Processing', 30),
+                    ('Order Delivered', 90), ('Order Ready', 100)
+                ]:
+                    c.execute('UPDATE orders SET progress = ? WHERE status = ?', (default_progress, status))
+            else:
+                c.execute(f'ALTER TABLE orders ADD COLUMN {col} TEXT')
+
     phx_pw = generate_password_hash('Shphoenix1', method='pbkdf2:sha256')
-    
     default_users = [
         ('phx_admin', phx_pw, 'PHX', 'howard@phoenix-bicycle.com'),
         ('ych_user', generate_password_hash('ych123', method='pbkdf2:sha256'), 'YCH', 'business@ych.com'),
         ('ews_joel', generate_password_hash('ews123', method='pbkdf2:sha256'), 'EWS', 'joel@ews.com'),
         ('ews_tina', generate_password_hash('ews123', method='pbkdf2:sha256'), 'EWS', 'tina@ews.com'),
     ]
-    
     for username, password, role, email in default_users:
         c.execute('SELECT id FROM users WHERE username = ?', (username,))
         if not c.fetchone():
@@ -129,10 +133,22 @@ def init_db():
                       (username, password, role, email))
         else:
             c.execute('UPDATE users SET password = ? WHERE username = ?', (password, username))
-    
     conn.commit()
     conn.close()
     print("Database initialized!")
+
+
+def _generate_default_plan_dates(created_at_str):
+    try:
+        base = datetime.strptime(created_at_str[:10], '%Y-%m-%d')
+    except Exception:
+        base = datetime.now()
+    return {
+        'plan_pi_date': base.strftime('%Y-%m-%d'),
+        'plan_placed_date': (base + timedelta(days=10)).strftime('%Y-%m-%d'),
+        'plan_delivered_date': (base + timedelta(days=70)).strftime('%Y-%m-%d'),
+        'plan_ready_date': (base + timedelta(days=85)).strftime('%Y-%m-%d'),
+    }
 
 
 # ====== Helpers ======
@@ -175,7 +191,6 @@ def phx_required(f):
 
 
 def get_status_info(status):
-    """Return status display info including color, icon, days limit, and default progress."""
     info = {
         'PI Confirmed': {'color': '#3498db', 'icon': 'fa-file-contract', 'days_limit': 10, 'default_progress': 10},
         'Order Placed': {'color': '#9b59b6', 'icon': 'fa-shopping-cart', 'days_limit': 14, 'default_progress': 20},
@@ -187,7 +202,6 @@ def get_status_info(status):
 
 
 def get_default_progress(status):
-    """Get the default progress percentage for a given status."""
     return get_status_info(status).get('default_progress', 0)
 
 
@@ -218,42 +232,27 @@ def get_prev_status(current):
 
 
 def format_excel_workbook(filepath, sku_cols=None, center_cols=None, date_cols=None):
-    """Apply formatting to Excel workbook:
-    - sku_cols: columns to set as text format (no decimal)
-    - center_cols: columns to center-align
-    - date_cols: columns to center-align (date type)
-    """
     wb = openpyxl.load_workbook(filepath)
     ws = wb.active
-    
-    # Header row formatting
     for cell in ws[1]:
         cell.font = Font(bold=True)
         cell.alignment = Alignment(horizontal='center', vertical='center')
-    
-    # SKU columns as text format (no decimal point, preserve leading zeros)
     if sku_cols:
         for col_idx in sku_cols:
             for row in range(2, ws.max_row + 1):
                 cell = ws.cell(row=row, column=col_idx)
-                cell.number_format = '@'  # Text format
+                cell.number_format = '@'
                 cell.alignment = Alignment(horizontal='center', vertical='center')
-    
-    # Center-align specified columns
     if center_cols:
         for col_idx in center_cols:
             for row in range(2, ws.max_row + 1):
                 cell = ws.cell(row=row, column=col_idx)
                 cell.alignment = Alignment(horizontal='center', vertical='center')
-    
-    # Date columns center-aligned
     if date_cols:
         for col_idx in date_cols:
             for row in range(2, ws.max_row + 1):
                 cell = ws.cell(row=row, column=col_idx)
                 cell.alignment = Alignment(horizontal='center', vertical='center')
-    
-    # Auto-adjust column widths
     for col in ws.columns:
         max_length = 0
         column = col[0].column_letter
@@ -261,11 +260,10 @@ def format_excel_workbook(filepath, sku_cols=None, center_cols=None, date_cols=N
             try:
                 if len(str(cell.value)) > max_length:
                     max_length = len(str(cell.value))
-            except:
+            except Exception:
                 pass
         adjusted_width = min(max_length + 2, 50)
         ws.column_dimensions[column].width = adjusted_width
-    
     wb.save(filepath)
     return True
 
@@ -276,14 +274,14 @@ def parse_excel(filepath, order_id):
         conn = get_db()
         c = conn.cursor()
         c.execute('DELETE FROM spare_parts WHERE order_id = ?', (order_id,))
-        
         for _, row in df.iterrows():
             try:
-                c.execute('''INSERT INTO spare_parts
+                deliver_time = str(row.get('Deliver Time', '')).strip()
+                c.execute("""INSERT INTO spare_parts
                     (order_id, part_name, part_no, sku_phx, sku_ews, free_qty, paid_qty, total_qty,
                      unit_price, amount, material_name, supplier, surface, material, spec_desc,
                      model, qty, remarks, order_date, delivery_date, deliver_time)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (order_id, str(row.get('Part', '')), str(row.get('Part No.', '')),
                      str(row.get('SKU-PHX', '')), str(row.get('SKU-EWS', '')),
                      int(row.get('Free Quantity', 0) or 0), int(row.get('Qty.', 0) or 0),
@@ -293,11 +291,10 @@ def parse_excel(filepath, order_id):
                      str(row.get('规格描述', '')), str(row.get('型号', '')),
                      int(row.get('数量', 0) or 0), str(row.get('备注', '')),
                      str(row.get('下单日期', '')), str(row.get('交期', '')),
-                     str(row.get('Deliver Time', ''))))
+                     deliver_time))
             except Exception as e:
                 print(f"Row error: {e}")
                 continue
-        
         conn.commit()
         conn.close()
         return True
@@ -307,10 +304,6 @@ def parse_excel(filepath, order_id):
 
 
 def gen_ews_excel(order_id, output_path):
-    """Generate EWS Excel with formatting:
-    - SKU columns as text (no decimal)
-    - SKU, Amount, Date columns centered
-    """
     conn = get_db()
     c = conn.cursor()
     c.execute('SELECT * FROM spare_parts WHERE order_id = ?', (order_id,))
@@ -318,7 +311,6 @@ def gen_ews_excel(order_id, output_path):
     conn.close()
     if not items:
         return False
-    
     data = []
     for item in items:
         data.append({
@@ -328,74 +320,47 @@ def gen_ews_excel(order_id, output_path):
             'Total': item['total_qty'], 'Unit Price': item['unit_price'],
             'Amount': item['amount'], 'Deliver Time': item['deliver_time']
         })
-    
     pd.DataFrame(data).to_excel(output_path, index=False)
-    
-    # Apply formatting
-    format_excel_workbook(
-        output_path,
-        sku_cols=[3, 4],        # C=SKU-PHX, D=SKU-EWS
-        center_cols=[3, 4, 9],  # C=SKU-PHX, D=SKU-EWS, I=Amount
-        date_cols=[10]          # J=DeliverTime
-    )
+    format_excel_workbook(output_path, sku_cols=[3, 4], center_cols=[3, 4, 9], date_cols=[10])
     return True
 
 
 def format_full_excel(filepath):
-    """Format full Excel file (PHX/YCH download) with SKU text format and center alignment."""
     wb = openpyxl.load_workbook(filepath)
     ws = wb.active
-    
-    # Find column indices
     headers = [cell.value for cell in ws[1]]
     col_map = {}
     for idx, h in enumerate(headers, 1):
         if h:
             col_map[str(h).strip()] = idx
-    
-    # SKU columns: SKU-PHX, SKU-EWS
     sku_cols = []
     for key in ['SKU-PHX', 'SKU-EWS']:
         if key in col_map:
             sku_cols.append(col_map[key])
-    
-    # Amount columns: Unit Price, Amount
     center_cols = []
     for key in ['SKU-PHX', 'SKU-EWS', 'Unit Price', 'Amount']:
         if key in col_map:
             center_cols.append(col_map[key])
-    
-    # Date columns: 下单日期, 交期, Deliver Time
     date_cols = []
     for key in ['下单日期', '交期', 'Deliver Time']:
         if key in col_map:
             date_cols.append(col_map[key])
-    
-    # Header formatting
     for cell in ws[1]:
         cell.font = Font(bold=True)
         cell.alignment = Alignment(horizontal='center', vertical='center')
-    
-    # SKU as text format + center
     for col_idx in sku_cols:
         for row in range(2, ws.max_row + 1):
             cell = ws.cell(row=row, column=col_idx)
-            cell.number_format = '@'  # Text format
+            cell.number_format = '@'
             cell.alignment = Alignment(horizontal='center', vertical='center')
-    
-    # Center-align amount columns
     for col_idx in center_cols:
         for row in range(2, ws.max_row + 1):
             cell = ws.cell(row=row, column=col_idx)
             cell.alignment = Alignment(horizontal='center', vertical='center')
-    
-    # Center-align date columns
     for col_idx in date_cols:
         for row in range(2, ws.max_row + 1):
             cell = ws.cell(row=row, column=col_idx)
             cell.alignment = Alignment(horizontal='center', vertical='center')
-    
-    # Auto-adjust column widths
     for col in ws.columns:
         max_length = 0
         column = col[0].column_letter
@@ -403,19 +368,228 @@ def format_full_excel(filepath):
             try:
                 if len(str(cell.value)) > max_length:
                     max_length = len(str(cell.value))
-            except:
+            except Exception:
                 pass
         adjusted_width = min(max_length + 2, 50)
         ws.column_dimensions[column].width = adjusted_width
-    
     wb.save(filepath)
     return True
 
 
+def _compute_overall_stats(conn):
+    c = conn.cursor()
+    c.execute('SELECT COUNT(*) FROM spare_parts')
+    total_parts = c.fetchone()[0]
+    c.execute("SELECT COUNT(*) FROM spare_parts WHERE deliver_time = 'Delivered'")
+    delivered_parts = c.fetchone()[0]
+    global_pct = round(delivered_parts / total_parts * 100) if total_parts else 0
+    country_stats = {}
+    for country in ['Sweden', 'Switzerland', 'EU']:
+        c.execute('SELECT COUNT(*) FROM spare_parts sp JOIN orders o ON sp.order_id = o.id WHERE o.country = ?', (country,))
+        c_total = c.fetchone()[0]
+        c.execute("""SELECT COUNT(*) FROM spare_parts sp
+                     JOIN orders o ON sp.order_id = o.id
+                     WHERE o.country = ? AND sp.deliver_time = 'Delivered'""", (country,))
+        c_delivered = c.fetchone()[0]
+        country_stats[country] = {
+            'total': c_total,
+            'delivered': c_delivered,
+            'pct': round(c_delivered / c_total * 100) if c_total else 0
+        }
+    return {
+        'global': {'total': total_parts, 'delivered': delivered_parts, 'pct': global_pct},
+        'by_country': country_stats
+    }
+
+
 # ====== Routes ======
+
 @app.route('/')
 def index():
     return redirect(url_for('dashboard'))
+
+
+@app.route('/dashboard')
+def dashboard():
+    conn = get_db()
+    c = conn.cursor()
+    c.execute('SELECT * FROM orders ORDER BY created_at DESC')
+    orders = c.fetchall()
+    conn.close()
+
+    order_data = []
+    for order in orders:
+        info = get_status_info(order['status'])
+        conn = get_db()
+        c = conn.cursor()
+        c.execute('SELECT * FROM order_history WHERE order_id = ? ORDER BY changed_at DESC', (order['id'],))
+        history = c.fetchall()
+        c.execute('SELECT COUNT(*) FROM spare_parts WHERE order_id = ?', (order['id'],))
+        total_parts = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM spare_parts WHERE order_id = ? AND deliver_time = 'Delivered'", (order['id'],))
+        delivered_parts = c.fetchone()[0]
+        delivery_progress = round(delivered_parts / total_parts * 100) if total_parts else 0
+        conn.close()
+        
+        # Flatten for template compatibility
+        order_data.append({
+            'id': order['id'],
+            'pi_number': order['pi_number'],
+            'country': order['country'],
+            'status': order['status'],
+            'progress': order['progress'],
+            'created_at': order['created_at'],
+            'updated_at': order['updated_at'],
+            'status_info': info,
+            'history': history,
+            'total_parts': total_parts,
+            'delivered_parts': delivered_parts,
+            'delivery_progress': delivery_progress
+        })
+    for order in orders:
+        info = get_status_info(order['status'])
+        conn = get_db()
+        c = conn.cursor()
+        c.execute('SELECT * FROM order_history WHERE order_id = ? ORDER BY changed_at DESC', (order['id'],))
+        history = c.fetchall()
+        c.execute('SELECT COUNT(*) FROM spare_parts WHERE order_id = ?', (order['id'],))
+        total_parts = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM spare_parts WHERE order_id = ? AND deliver_time = 'Delivered'", (order['id'],))
+        delivered_parts = c.fetchone()[0]
+        delivery_progress = round(delivered_parts / total_parts * 100) if total_parts else 0
+        conn.close()
+        order_data.append({
+            'order': order, 'info': info, 'history': history,
+            'total_parts': total_parts, 'delivered_parts': delivered_parts,
+            'delivery_progress': delivery_progress
+        })
+
+    conn = get_db()
+    stats = _compute_overall_stats(conn)
+    conn.close()
+
+    return render_template('dashboard.html', orders=order_data, stats=stats,
+                           is_phx=is_phx(), user_role=get_current_role())
+
+
+@app.route('/order/<int:order_id>')
+def order_detail(order_id):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute('SELECT * FROM orders WHERE id = ?', (order_id,))
+    order = c.fetchone()
+    if not order:
+        conn.close()
+        flash('Order not found.', 'danger')
+        return redirect(url_for('dashboard'))
+    c.execute('SELECT * FROM spare_parts WHERE order_id = ?', (order_id,))
+    parts = c.fetchall()
+    c.execute('SELECT h.*, u.username FROM order_history h JOIN users u ON h.changed_by = u.id WHERE order_id = ? ORDER BY h.changed_at DESC', (order_id,))
+    history = c.fetchall()
+    conn.close()
+    info = get_status_info(order['status'])
+    next_status = get_next_status(order['status'])
+    prev_status = get_prev_status(order['status'])
+    plan_dates = {
+        'plan_pi_date': order['plan_pi_date'],
+        'plan_placed_date': order['plan_placed_date'],
+        'plan_delivered_date': order['plan_delivered_date'],
+        'plan_ready_date': order['plan_ready_date'],
+    }
+    
+    # Extra template variables
+    status_flow = get_status_flow()
+    conn2 = get_db()
+    c2 = conn2.cursor()
+    c2.execute('SELECT username FROM users WHERE id = ?', (order['created_by'],))
+    creator = c2.fetchone()
+    creator_name = creator['username'] if creator else 'Unknown'
+    conn2.close()
+    
+    try:
+        updated = datetime.strptime(order['updated_at'][:19], '%Y-%m-%d %H:%M:%S')
+        days_since_update = (datetime.now() - updated).days
+    except Exception:
+        days_since_update = 0
+    
+    is_overdue = False
+    days_remaining = None
+    if order['status'] in ['PI Confirmed', 'Order Placed']:
+        limit = get_status_info(order['status'])['days_limit']
+        if limit:
+            try:
+                created = datetime.strptime(order['created_at'][:10], '%Y-%m-%d')
+                days_elapsed = (datetime.now() - created).days
+                days_remaining = limit - days_elapsed
+                is_overdue = days_remaining < 0
+            except Exception:
+                pass
+    
+    return render_template('order_detail.html', order=order, parts=parts, history=history,
+                           info=info, next_status=next_status, prev_status=prev_status,
+                           plan_dates=plan_dates, status_flow=status_flow,
+                           creator_name=creator_name, days_since_update=days_since_update,
+                           is_overdue=is_overdue, days_remaining=days_remaining,
+                           is_phx=is_phx(), user_role=get_current_role())
+
+
+@app.route('/order/<int:order_id>/update_plan_dates', methods=['POST'])
+
+
+@app.route('/order/<int:order_id>/update_plan_dates', methods=['POST'])
+@phx_required
+def update_plan_dates(order_id):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute('SELECT * FROM orders WHERE id = ?', (order_id,))
+    order = c.fetchone()
+    if not order:
+        conn.close()
+        flash('Order not found.', 'danger')
+        return redirect(url_for('dashboard'))
+    plan_placed = request.form.get('plan_placed_date', '').strip()
+    plan_delivered = request.form.get('plan_delivered_date', '').strip()
+    plan_ready = request.form.get('plan_ready_date', '').strip()
+    c.execute("""UPDATE orders SET
+        plan_placed_date = COALESCE(NULLIF(?, ''), plan_placed_date),
+        plan_delivered_date = COALESCE(NULLIF(?, ''), plan_delivered_date),
+        plan_ready_date = COALESCE(NULLIF(?, ''), plan_ready_date),
+        updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?""", (plan_placed, plan_delivered, plan_ready, order_id))
+    conn.commit()
+    conn.close()
+    flash('Plan dates updated successfully.', 'success')
+    return redirect(url_for('order_detail', order_id=order_id))
+
+
+@app.route('/search-sku')
+def search_sku():
+    q = request.args.get('q', '').strip()
+    results = []
+    if q:
+        conn = get_db()
+        c = conn.cursor()
+        c.execute("""SELECT sp.*, o.id as order_id, o.pi_number, o.country, o.status, o.plan_delivered_date
+                     FROM spare_parts sp
+                     JOIN orders o ON sp.order_id = o.id
+                     WHERE sp.sku_phx LIKE ? OR sp.sku_ews LIKE ?
+                     ORDER BY o.created_at DESC""", (f'%{q}%', f'%{q}%'))
+        rows = c.fetchall()
+        conn.close()
+        for row in rows:
+            dt = row['deliver_time']
+            status_display = dt if dt else 'Not Delivered'
+            results.append({
+                'order_id': row['order_id'],
+                'sku_phx': row['sku_phx'], 'sku_ews': row['sku_ews'],
+                'part_name': row['part_name'], 'part_no': row['part_no'],
+                'pi_number': row['pi_number'], 'country': row['country'],
+                'order_status': row['status'],
+                'deliver_time': status_display,
+                'is_delivered': dt == 'Delivered',
+                'qty': row['total_qty'], 'amount': row['amount']
+            })
+    return render_template('search_sku.html', query=q, results=results, is_phx=is_phx())
 
 
 @app.route('/phx-login', methods=['GET', 'POST'])
@@ -425,19 +599,16 @@ def phx_login():
         password = request.form.get('password', '').strip()
         conn = get_db()
         c = conn.cursor()
-        c.execute('SELECT * FROM users WHERE username = ?', (username,))
+        c.execute('SELECT * FROM users WHERE username = ? AND role = "PHX"', (username,))
         user = c.fetchone()
         conn.close()
         if user and check_password_hash(user['password'], password):
-            if user['role'] == 'PHX':
-                session.update({'user_id': user['id'], 'username': user['username'],
-                               'user_role': user['role'], 'user_email': user['email']})
-                flash(f'Welcome, {username}!', 'success')
-                return redirect(url_for('dashboard'))
-            else:
-                flash('PHX login only. Please use EWS/YCH accounts if available.', 'warning')
-        else:
-            flash('Invalid username or password.', 'danger')
+            session['user_id'] = user['id']
+            session['username'] = user['username']
+            session['user_role'] = user['role']
+            flash('Welcome, PHX Admin!', 'success')
+            return redirect(url_for('dashboard'))
+        flash('Invalid PHX credentials.', 'danger')
     return render_template('phx_login.html')
 
 
@@ -448,213 +619,157 @@ def logout():
     return redirect(url_for('dashboard'))
 
 
-@app.route('/dashboard')
-def dashboard():
-    conn = get_db()
-    c = conn.cursor()
-    c.execute('''SELECT o.*, u.username as creator_name FROM orders o
-                 JOIN users u ON o.created_by = u.id ORDER BY o.created_at DESC''')
-    orders = c.fetchall()
-    conn.close()
-    
-    display = []
-    for order in orders:
-        d = dict(order)
-        d['status_info'] = get_status_info(order['status'])
-        # 确保进度值有效，回退到默认
-        if d.get('progress') is None or d.get('progress') == 0:
-            d['progress'] = get_default_progress(order['status'])
-        updated = datetime.strptime(order['updated_at'], '%Y-%m-%d %H:%M:%S')
-        d['days_since_update'] = (datetime.now() - updated).days
-        display.append(d)
-    
-    role = get_current_role()
-    username = session.get('username', 'Guest')
-    
-    return render_template('dashboard.html', orders=display,
-                          user_role=role, user_name=username, is_phx=is_phx())
-
-
-@app.route('/order/<int:order_id>')
-def order_detail(order_id):
-    conn = get_db()
-    c = conn.cursor()
-    c.execute('SELECT o.*, u.username as creator_name FROM orders o JOIN users u ON o.created_by = u.id WHERE o.id = ?', (order_id,))
-    order = c.fetchone()
-    if not order:
-        flash('Order not found.', 'danger')
-        return redirect(url_for('dashboard'))
-    
-    c.execute('''SELECT h.*, u.username as changer_name, u.role as changer_role FROM order_history h
-                 JOIN users u ON h.changed_by = u.id WHERE h.order_id = ? ORDER BY h.changed_at DESC''', (order_id,))
-    history = c.fetchall()
-    c.execute('SELECT * FROM spare_parts WHERE order_id = ?', (order_id,))
-    parts = c.fetchall()
-    conn.close()
-    
-    d = dict(order)
-    d['status_info'] = get_status_info(order['status'])
-    # 确保进度值有效，回退到默认
-    if d.get('progress') is None or d.get('progress') == 0:
-        d['progress'] = get_default_progress(order['status'])
-    d['next_status'] = get_next_status(order['status'])
-    d['prev_status'] = get_prev_status(order['status'])
-    
-    updated = datetime.strptime(order['updated_at'], '%Y-%m-%d %H:%M:%S')
-    days_limit = d['status_info'].get('days_limit')
-    is_overdue = False
-    days_remaining = None
-    if days_limit:
-        days_remaining = days_limit - (datetime.now() - updated).days
-        is_overdue = days_remaining < 0
-    
-    role = get_current_role()
-    username = session.get('username', 'Guest')
-    
-    return render_template('order_detail.html', order=d, history=history,
-                          spare_parts=parts, user_role=role,
-                          user_name=username, is_overdue=is_overdue,
-                          days_remaining=days_remaining, status_flow=get_status_flow(),
-                          is_phx=is_phx())
-
-
-@app.route('/order/create', methods=['GET', 'POST'])
-@login_required
+@app.route('/create-order', methods=['GET', 'POST'])
 @phx_required
 def create_order():
     if request.method == 'POST':
-        pi = request.form.get('pi_number', '').strip()
-        country = request.form.get('country', '').strip()
-        excel = request.files.get('excel_file')
-        
-        if not pi or not country:
-            flash('PI Number and Country are required.', 'danger')
+        pi_number = request.form.get('pi_number', '').strip()
+        country = request.form.get('country', 'Sweden')
+        file = request.files.get('excel_file')
+        if not pi_number:
+            flash('PI Number is required.', 'danger')
             return redirect(url_for('create_order'))
-        
         conn = get_db()
         c = conn.cursor()
-        c.execute('SELECT id FROM orders WHERE pi_number = ?', (pi,))
+        c.execute('SELECT id FROM orders WHERE pi_number = ?', (pi_number,))
         if c.fetchone():
-            flash('PI Number already exists.', 'danger')
             conn.close()
+            flash('PI Number already exists.', 'danger')
             return redirect(url_for('create_order'))
-        
-        fname = None
-        if excel and allowed_file(excel.filename):
-            fname = secure_filename(f"{pi}_{excel.filename}")
-            excel.save(os.path.join(app.config['UPLOAD_FOLDER'], fname))
-        
-        # PI Confirmed 默认进度 10
-        c.execute('INSERT INTO orders (pi_number, country, status, progress, created_by, excel_file) VALUES (?, ?, ?, ?, ?, ?)',
-                  (pi, country, 'PI Confirmed', 10, session['user_id'], fname))
-        oid = c.lastrowid
+        plan_dates = _generate_default_plan_dates(datetime.now().strftime('%Y-%m-%d'))
+        c.execute("""INSERT INTO orders
+            (pi_number, country, status, progress,
+             plan_pi_date, plan_placed_date, plan_delivered_date, plan_ready_date,
+             created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                  (pi_number, country, 'PI Confirmed', 10,
+                   plan_dates['plan_pi_date'], plan_dates['plan_placed_date'],
+                   plan_dates['plan_delivered_date'], plan_dates['plan_ready_date'],
+                   session['user_id']))
+        order_id = c.lastrowid
+        if file and allowed_file(file.filename):
+            filename = f"order_{order_id}_{secure_filename(file.filename)}"
+            filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+            file.save(filepath)
+            format_full_excel(filepath)
+            c.execute('UPDATE orders SET excel_file = ? WHERE id = ?', (filename, order_id))
+            parse_excel(filepath, order_id)
         c.execute('INSERT INTO order_history (order_id, status, changed_by, notes) VALUES (?, ?, ?, ?)',
-                  (oid, 'PI Confirmed', session['user_id'], 'Order created'))
+                  (order_id, 'PI Confirmed', session['user_id'], 'Order created'))
         conn.commit()
         conn.close()
-        
-        if fname:
-            parse_excel(os.path.join(app.config['UPLOAD_FOLDER'], fname), oid)
-        
-        flash('Order created!', 'success')
-        return redirect(url_for('order_detail', order_id=oid))
-    
-    return render_template('create_order.html', user_role=session['user_role'], is_phx=True)
+        flash(f'Order {pi_number} created.', 'success')
+        return redirect(url_for('dashboard'))
+    return render_template('create_order.html')
 
 
 @app.route('/order/<int:order_id>/update_status', methods=['POST'])
-@login_required
-def update_status(order_id):
-    status = request.form.get('status', '').strip()
-    notes = request.form.get('notes', '').strip()
-    if status not in get_status_flow():
-        flash('Invalid status.', 'danger')
-        return redirect(url_for('order_detail', order_id=order_id))
-    
-    # 获取新状态的默认进度
-    default_progress = get_default_progress(status)
-    
-    conn = get_db()
-    c = conn.cursor()
-    c.execute('UPDATE orders SET status = ?, progress = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-              (status, default_progress, order_id))
-    c.execute('INSERT INTO order_history (order_id, status, changed_by, notes) VALUES (?, ?, ?, ?)',
-              (order_id, status, session['user_id'], notes or f'Status updated to {status} (Progress: {default_progress}%)'))
-    conn.commit()
-    conn.close()
-    flash(f'Status updated to {status}. Progress: {default_progress}%', 'success')
-    return redirect(url_for('order_detail', order_id=order_id))
-
-
-@app.route('/order/<int:order_id>/update_progress', methods=['POST'])
-@login_required
 @phx_required
-def update_progress(order_id):
-    """PHX 手动更新 Order Processing 状态的进度百分比。"""
-    try:
-        progress = int(request.form.get('progress', '0').strip())
-    except ValueError:
-        flash('Invalid progress value.', 'danger')
-        return redirect(url_for('order_detail', order_id=order_id))
-    
-    # 限制范围 30-89（Order Processing 状态区间）
-    if progress < 30 or progress > 89:
-        flash('Progress for Order Processing must be between 30% and 89%.', 'danger')
-        return redirect(url_for('order_detail', order_id=order_id))
-    
+def update_status(order_id):
+    new_status = request.form.get('new_status')
+    notes = request.form.get('notes', '').strip()
+    progress = request.form.get('progress', '').strip()
     conn = get_db()
     c = conn.cursor()
-    c.execute('SELECT status, pi_number FROM orders WHERE id = ?', (order_id,))
+    c.execute('SELECT * FROM orders WHERE id = ?', (order_id,))
     order = c.fetchone()
     if not order:
         conn.close()
         flash('Order not found.', 'danger')
         return redirect(url_for('dashboard'))
-    
-    if order['status'] != 'Order Processing':
+    if new_status not in get_status_flow():
         conn.close()
-        flash('Progress can only be manually updated when status is "Order Processing".', 'warning')
+        flash('Invalid status.', 'danger')
         return redirect(url_for('order_detail', order_id=order_id))
-    
-    c.execute('UPDATE orders SET progress = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-              (progress, order_id))
-    c.execute('''INSERT INTO order_history (order_id, status, changed_by, notes)
-                 VALUES (?, ?, ?, ?)''',
-              (order_id, order['status'], session['user_id'], f'Progress manually updated to {progress}%'))
+    update_progress = get_default_progress(new_status)
+    if new_status == 'Order Processing' and progress:
+        try:
+            p = int(progress)
+            if 30 <= p <= 89:
+                update_progress = p
+        except Exception:
+            pass
+    c.execute('UPDATE orders SET status = ?, progress = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+              (new_status, update_progress, order_id))
+    c.execute('INSERT INTO order_history (order_id, status, changed_by, notes) VALUES (?, ?, ?, ?)',
+              (order_id, new_status, session['user_id'], notes or f'Status updated to {new_status}'))
     conn.commit()
     conn.close()
-    flash(f'Progress updated to {progress}%.', 'success')
+    flash('Status updated.', 'success')
     return redirect(url_for('order_detail', order_id=order_id))
+
+
+@app.route('/order/<int:order_id>/revert_status', methods=['POST'])
+@phx_required
+def revert_status(order_id):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute('SELECT * FROM orders WHERE id = ?', (order_id,))
+    order = c.fetchone()
+    if not order:
+        conn.close()
+        flash('Order not found.', 'danger')
+        return redirect(url_for('dashboard'))
+    prev = get_prev_status(order['status'])
+    if not prev:
+        conn.close()
+        flash('Cannot revert from first status.', 'warning')
+        return redirect(url_for('order_detail', order_id=order_id))
+    new_progress = get_default_progress(prev)
+    c.execute('UPDATE orders SET status = ?, progress = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+              (prev, new_progress, order_id))
+    c.execute('INSERT INTO order_history (order_id, status, changed_by, notes) VALUES (?, ?, ?, ?)',
+              (order_id, prev, session['user_id'], f'Reverted from {order["status"]} to {prev}'))
+    conn.commit()
+    conn.close()
+    flash(f'Status reverted to {prev}.', 'success')
+    return redirect(url_for('order_detail', order_id=order_id))
+
+
+@app.route('/order/<int:order_id>/delete', methods=['POST'])
+@phx_required
+def delete_order(order_id):
+    step = int(request.form.get('step', 1))
+    if step < 3:
+        flash(f'Delete confirmation step {step}/3 completed. Please confirm again.', 'warning')
+        return redirect(url_for('order_detail', order_id=order_id))
+    conn = get_db()
+    c = conn.cursor()
+    c.execute('SELECT * FROM orders WHERE id = ?', (order_id,))
+    order = c.fetchone()
+    if not order:
+        conn.close()
+        flash('Order not found.', 'danger')
+        return redirect(url_for('dashboard'))
+    c.execute('DELETE FROM spare_parts WHERE order_id = ?', (order_id,))
+    c.execute('DELETE FROM order_history WHERE order_id = ?', (order_id,))
+    c.execute('DELETE FROM orders WHERE id = ?', (order_id,))
+    conn.commit()
+    conn.close()
+    flash('Order deleted.', 'success')
+    return redirect(url_for('dashboard'))
 
 
 @app.route('/order/<int:order_id>/upload_excel', methods=['POST'])
-@login_required
+@phx_required
 def upload_excel(order_id):
-    excel = request.files.get('excel_file')
-    if not excel or not allowed_file(excel.filename):
-        flash('Please upload a valid Excel file.', 'danger')
+    file = request.files.get('excel_file')
+    if not file or not allowed_file(file.filename):
+        flash('Invalid file.', 'danger')
         return redirect(url_for('order_detail', order_id=order_id))
-    
+    filename = f"order_{order_id}_{secure_filename(file.filename)}"
+    filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+    file.save(filepath)
+    format_full_excel(filepath)
     conn = get_db()
     c = conn.cursor()
-    c.execute('SELECT pi_number FROM orders WHERE id = ?', (order_id,))
-    order = c.fetchone()
-    conn.close()
-    if not order:
-        flash('Order not found.', 'danger')
-        return redirect(url_for('dashboard'))
-    
-    fname = secure_filename(f"{order['pi_number']}_updated_{datetime.now().strftime('%Y%m%d')}.xlsx")
-    fpath = os.path.join(app.config['UPLOAD_FOLDER'], fname)
-    excel.save(fpath)
-    
-    conn = get_db()
-    c = conn.cursor()
-    c.execute('UPDATE orders SET excel_file = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', (fname, order_id))
+    c.execute('UPDATE orders SET excel_file = ? WHERE id = ?', (filename, order_id))
     conn.commit()
     conn.close()
-    parse_excel(fpath, order_id)
-    flash('Excel uploaded and parsed!', 'success')
+    if parse_excel(filepath, order_id):
+        flash('Excel uploaded and parsed.', 'success')
+    else:
+        flash('Excel uploaded but parse failed.', 'warning')
     return redirect(url_for('order_detail', order_id=order_id))
 
 
@@ -665,108 +780,53 @@ def download_excel(order_id):
     c.execute('SELECT * FROM orders WHERE id = ?', (order_id,))
     order = c.fetchone()
     conn.close()
-    if not order:
-        flash('Order not found.', 'danger')
-        return redirect(url_for('dashboard'))
-    
-    role = get_current_role()
-    
-    if role == 'EWS':
-        out = os.path.join(app.config['UPLOAD_FOLDER'], f"EWS_{order['pi_number']}.xlsx")
-        if gen_ews_excel(order_id, out):
-            return send_file(out, as_attachment=True, download_name=f'{order["pi_number"]}_EWS.xlsx')
-        flash('No data available.', 'danger')
-        return redirect(url_for('order_detail', order_id=order_id))
-    else:
-        if order['excel_file']:
-            fpath = os.path.join(app.config['UPLOAD_FOLDER'], order['excel_file'])
-            if os.path.exists(fpath):
-                # Format the full Excel before sending
-                try:
-                    format_full_excel(fpath)
-                except Exception as e:
-                    print(f"Format error: {e}")
-                return send_file(fpath, as_attachment=True, download_name=order['excel_file'])
+    if not order or not order['excel_file']:
         flash('File not found.', 'danger')
         return redirect(url_for('order_detail', order_id=order_id))
-
-
-@app.route('/order/<int:order_id>/delete', methods=['POST'])
-@login_required
-@phx_required
-def delete_order(order_id):
-    conn = get_db()
-    c = conn.cursor()
-    c.execute('SELECT pi_number FROM orders WHERE id = ?', (order_id,))
-    order = c.fetchone()
-    if not order:
-        flash('Order not found.', 'danger')
-        conn.close()
-        return redirect(url_for('dashboard'))
-    
-    pi_number = order['pi_number']
-    c.execute('DELETE FROM spare_parts WHERE order_id = ?', (order_id,))
-    c.execute('DELETE FROM order_history WHERE order_id = ?', (order_id,))
-    c.execute('DELETE FROM orders WHERE id = ?', (order_id,))
-    conn.commit()
-    conn.close()
-    flash(f'Order {pi_number} has been deleted.', 'success')
-    return redirect(url_for('dashboard'))
-
-
-@app.route('/order/<int:order_id>/revert_status', methods=['POST'])
-@login_required
-@phx_required
-def revert_status(order_id):
-    conn = get_db()
-    c = conn.cursor()
-    c.execute('SELECT status, pi_number FROM orders WHERE id = ?', (order_id,))
-    order = c.fetchone()
-    if not order:
-        flash('Order not found.', 'danger')
-        conn.close()
-        return redirect(url_for('dashboard'))
-    
-    current = order['status']
-    prev = get_prev_status(current)
-    if not prev:
-        flash('Cannot revert: already at the first status.', 'warning')
-        conn.close()
+    filepath = os.path.join(app.config['UPLOAD_FOLDER'], order['excel_file'])
+    if not os.path.exists(filepath):
+        flash('File not found on server.', 'danger')
         return redirect(url_for('order_detail', order_id=order_id))
-    
-    # 撤回时同步更新进度为上一状态的默认值
-    prev_progress = get_default_progress(prev)
-    
-    c.execute('UPDATE orders SET status = ?, progress = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-              (prev, prev_progress, order_id))
-    c.execute('''INSERT INTO order_history (order_id, status, changed_by, notes)
-                 VALUES (?, ?, ?, ?)''',
-              (order_id, prev, session['user_id'], f'REVERTED from {current} to {prev} (Progress: {prev_progress}%)'))
-    conn.commit()
-    conn.close()
-    flash(f'Status reverted from {current} to {prev}. Progress: {prev_progress}%', 'success')
+    return send_file(filepath, as_attachment=True)
+
+
+@app.route('/order/<int:order_id>/download_ews')
+def download_ews(order_id):
+    output_path = os.path.join(app.config['UPLOAD_FOLDER'], f'order_{order_id}_EWS_template.xlsx')
+    if gen_ews_excel(order_id, output_path):
+        return send_file(output_path, as_attachment=True)
+    flash('Generate failed.', 'danger')
     return redirect(url_for('order_detail', order_id=order_id))
 
 
-# ====== Error Handlers ======
-@app.errorhandler(404)
-def not_found(e):
-    return render_template('error.html', error_code=404, error_message='Page not found'), 404
+@app.route('/order/<int:order_id>/api')
+def order_api(order_id):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute('SELECT * FROM orders WHERE id = ?', (order_id,))
+    order = c.fetchone()
+    if not order:
+        conn.close()
+        return {'error': 'Order not found'}, 404
+    c.execute('SELECT * FROM spare_parts WHERE order_id = ?', (order_id,))
+    parts = [dict(r) for r in c.fetchall()]
+    conn.close()
+    return {
+        'order': dict(order),
+        'parts': parts,
+        'status_info': get_status_info(order['status'])
+    }
 
 
-@app.errorhandler(500)
-def server_error(e):
-    return render_template('error.html', error_code=500, error_message='Server error'), 500
+@app.route('/health')
+def health():
+    return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
 
 
-# ====== Startup Init ======
-# Initialize database on startup (for both local dev and production/gunicorn)
+# ====== Init ======
+UPLOAD_FOLDER.mkdir(exist_ok=True)
 init_db()
 
-# Ensure uploads directory exists
-os.makedirs(str(UPLOAD_FOLDER), exist_ok=True)
-
-
-# ====== Local Dev Entry Point ======
 if __name__ == '__main__':
-    app.run(debug=True, host='0.0.0.0', port=5001)
+    port = int(os.environ.get('PORT', 5001))
+    app.run(host='0.0.0.0', port=port, debug=False)

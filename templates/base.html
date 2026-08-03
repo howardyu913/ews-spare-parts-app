@@ -19,9 +19,7 @@
             opacity: 0.6;
             transition: opacity 0.2s;
         }
-        .phx-login-btn:hover {
-            opacity: 1;
-        }
+        .phx-login-btn:hover { opacity: 1; }
         .phx-badge {
             position: fixed;
             top: 10px;
@@ -31,10 +29,14 @@
             padding: 4px 12px;
             border-radius: 20px;
         }
+        .sku-search-nav {
+            max-width: 280px;
+        }
     </style>
+    {% block extra_css %}{% endblock %}
 </head>
 <body>
-    <!-- PHX Login Button (small, corner) -->
+    <!-- PHX Login Button -->
     {% if not session.user_id %}
     <a href="{{ url_for('phx_login') }}" class="btn btn-outline-secondary phx-login-btn">
         <i class="fas fa-lock me-1"></i>PHX Login
@@ -52,12 +54,35 @@
     {% endif %}
 
     <!-- Navigation -->
-    <nav class="navbar navbar-expand-lg navbar-dark">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
         <div class="container">
             <a class="navbar-brand" href="{{ url_for('dashboard') }}">
-                <i class="fas fa-boxes me-2"></i>
-                EWS Spare Parts
+                <i class="fas fa-boxes me-2"></i>EWS Spare Parts
             </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navCollapse">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navCollapse">
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('dashboard') }}"><i class="fas fa-tachometer-alt me-1"></i>Dashboard</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('search_sku') }}"><i class="fas fa-search me-1"></i>SKU Search</a>
+                    </li>
+                    {% if is_phx %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('create_order') }}"><i class="fas fa-plus me-1"></i>New Order</a>
+                    </li>
+                    {% endif %}
+                </ul>
+                <form class="d-flex sku-search-nav" action="{{ url_for('search_sku') }}" method="GET">
+                    <div class="input-group input-group-sm">
+                        <input type="text" name="q" class="form-control" placeholder="Search SKU..." value="{{ request.args.get('q','') }}">
+                        <button class="btn btn-light" type="submit"><i class="fas fa-search text-primary"></i></button>
+                    </div>
+                </form>
+            </div>
         </div>
     </nav>
 
@@ -81,7 +106,7 @@
     </main>
 
     <!-- Footer -->
-    <footer class="footer mt-auto py-3">
+    <footer class="footer mt-auto py-3 bg-light border-top">
         <div class="container text-center">
             <span class="text-muted">EWS Spare Parts Tracking System</span>
         </div>
