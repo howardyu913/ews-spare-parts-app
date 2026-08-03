@@ -170,9 +170,9 @@ function cardDeleteNext() {
                         {{ order['country'] }}
                     </span>
                     {% if is_phx %}
-                    <form id="cardDeleteForm_{{ order.id }}" method="POST" action="{{ url_for('delete_order', order_id=order['id']) }}" style="display:none;"></form>
+                    <form id="cardDeleteForm_{{ order['id'] }}" method="POST" action="{{ url_for('delete_order', order_id=order['id']) }}" style="display:none;"></form>
                     <button type="button" class="btn btn-sm btn-danger" style="font-size:0.7rem; padding:2px 6px;"
-                            onclick="event.stopPropagation(); showCardDeleteModal({{ order.id }}, '{{ order['pi_number'] }}');">
+                            onclick="event.stopPropagation(); showCardDeleteModal({{ order['id'] }}, '{{ order['pi_number'] }}');">
                         <i class="fas fa-trash"></i>
                     </button>
                     {% endif %}
