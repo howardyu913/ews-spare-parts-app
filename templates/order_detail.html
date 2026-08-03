@@ -195,7 +195,9 @@ function showDeleteModal(step) {
                     </form>
                     {% endif %}
                     {% if is_phx %}
-                    <form id="deleteOrderForm" method="POST" action="{{ url_for('delete_order', order_id=order['id']) }}" style="display:none;"></form>
+                    <form id="deleteOrderForm" method="POST" action="{{ url_for('delete_order', order_id=order['id']) }}" style="display:none;">
+                        <input type="hidden" name="step" value="3">
+                    </form>
                     <button type="button" class="btn btn-outline-danger" onclick="showDeleteModal(0);"><i class="fas fa-trash me-2"></i>Delete</button>
                     {% endif %}
                 </div>

@@ -321,6 +321,185 @@ def format_excel_workbook(filepath, sku_cols=None, center_cols=None, date_cols=N
 
 
 def parse_excel(filepath, order_id):
+    """Parse Excel with flexible column name mapping and multiple header attempts."""
+    import sys
+    
+    def log(msg):
+        app.logger.info(msg)
+        print(msg, file=sys.stderr)
+    
+    # Try different header rows (some files have title rows before headers)
+    df = None
+    used_header = 0
+    for header_row in [0, 1, 2, 3]:
+        try:
+            tmp = pd.read_excel(filepath, header=header_row)
+            if tmp.empty:
+                log(f"Header row {header_row}: empty dataframe")
+                continue
+            cols = [str(c).strip() for c in tmp.columns if str(c) != 'nan']
+            log(f"Header row {header_row}: columns = {cols}")
+            known_names = ['Part', 'SKU', 'Total', 'Amount', 'Deliver', 'Qty', 'Price', '物料', '数量', '金额', '零件']
+            matched = any(any(kn in c for kn in known_names) for c in cols)
+            if matched or len(cols) >= 5:
+                df = tmp
+                used_header = header_row
+                log(f"Using header row {header_row}")
+                break
+            else:
+                log(f"Header row {header_row}: no known columns found")
+        except Exception as e:
+            log(f"Header row {header_row} failed: {e}")
+            continue
+    
+    if df is None:
+        log("ERROR: Could not find valid header in any row 0-3")
+        return False
+    
+    # Column name mapping (flexible matching)
+    col_map = {}
+    for col in df.columns:
+        col_str = str(col).strip()
+        if col_str in ['Part', 'part', 'Part Name', '物料名称', '零件名称', '名称']:
+            col_map['part'] = col_str
+        elif col_str in ['Part No.', 'Part No', 'part_no', 'Part Number', '零件编号', '编号']:
+            col_map['part_no'] = col_str
+        elif col_str in ['SKU-PHX', 'SKU PHX', 'sku_phx', 'SKU_PHX', 'PHX']:
+            col_map['sku_phx'] = col_str
+        elif col_str in ['SKU-EWS', 'SKU EWS', 'sku_ews', 'SKU_EWS', 'EWS']:
+            col_map['sku_ews'] = col_str
+        elif col_str in ['Free Quantity', 'Free Qty', 'Free', '免费数量']:
+            col_map['free_qty'] = col_str
+        elif col_str in ['Qty.', 'Qty', 'Quantity', 'Paid Qty', '数量']:
+            col_map['paid_qty'] = col_str
+        elif col_str in ['Total', 'total', 'Total Qty', '总数量', '合计']:
+            col_map['total'] = col_str
+        elif col_str in ['Unit Price', 'UnitPrice', 'unit_price', '单价', 'Price']:
+            col_map['unit_price'] = col_str
+        elif col_str in ['Amount', 'amount', 'Total Amount', '金额']:
+            col_map['amount'] = col_str
+        elif col_str in ['Deliver Time', 'DeliverTime', 'deliver_time', 'Delivery Time', '交付时间', 'Delivery']:
+            col_map['deliver_time'] = col_str
+        elif col_str in ['Supplier', '供应商']:
+            col_map['supplier'] = col_str
+        elif col_str in ['Delivery Date', 'delivery_date', '交期']:
+            col_map['delivery_date'] = col_str
+        elif col_str in ['Order Date', 'order_date', '下单日期']:
+            col_map['order_date'] = col_str
+    
+    log(f"Column mapping: {col_map}")
+    
+    if not col_map:
+        log("ERROR: No columns could be mapped")
+        return False
+    
+    try:
+        conn = get_db()
+        c = conn.cursor()
+        c.execute('DELETE FROM spare_parts WHERE order_id = ?', (order_id,))
+        
+        inserted = 0
+        for idx, row in df.iterrows():
+            try:
+                if row.isna().all():
+                    continue
+                
+                deliver_time = str(row.get(col_map.get('deliver_time', 'Deliver Time'), '')).strip()
+                
+                def safe_int(val, default=0):
+                    try:
+                        return int(float(val)) if val and str(val).strip() and str(val) != 'nan' else default
+                    except:
+                        return default
+                
+                def safe_float(val, default=0.0):
+                    try:
+                        return float(val) if val and str(val).strip() and str(val) != 'nan' else default
+                    except:
+                        return default
+                
+                part_name = str(row.get(col_map.get('part', 'Part'), '')).strip()
+                part_no = str(row.get(col_map.get('part_no', 'Part No.'), '')).strip()
+                sku_phx = str(row.get(col_map.get('sku_phx', 'SKU-PHX'), '')).strip()
+                sku_ews = str(row.get(col_map.get('sku_ews', 'SKU-EWS'), '')).strip()
+                
+                if not any([part_name, part_no, sku_phx, sku_ews]):
+                    continue
+                
+                c.execute("""INSERT INTO spare_parts
+                    (order_id, part_name, part_no, sku_phx, sku_ews, free_qty, paid_qty, total_qty,
+                     unit_price, amount, supplier, order_date, delivery_date, deliver_time)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (order_id, part_name, part_no, sku_phx, sku_ews,
+                     safe_int(row.get(col_map.get('free_qty', 'Free Quantity'))),
+                     safe_int(row.get(col_map.get('paid_qty', 'Qty.'))),
+                     safe_int(row.get(col_map.get('total', 'Total'))),
+                     safe_float(row.get(col_map.get('unit_price', 'Unit Price'))),
+                     safe_float(row.get(col_map.get('amount', 'Amount'))),
+                     str(row.get(col_map.get('supplier', 'Supplier'), '')).strip(),
+                     str(row.get(col_map.get('order_date', '下单日期'), '')).strip(),
+                     str(row.get(col_map.get('delivery_date', '交期'), '')).strip(),
+                     deliver_time))
+                inserted += 1
+            except Exception as e:
+                log(f"Row {idx} error: {e}")
+                continue
+        
+        conn.commit()
+        conn.close()
+        log(f"Successfully inserted {inserted} parts for order {order_id}")
+        return inserted > 0
+    except Exception as e:
+        log(f"Database error: {e}")
+        import traceback
+        log(traceback.format_exc())
+        return False
+
+
+def _diagnose_excel(filepath):
+    """Diagnose Excel file and return detailed info without writing to DB."""
+    import sys
+    logs = []
+    def log(msg):
+        logs.append(msg)
+        app.logger.info(msg)
+        print(msg, file=sys.stderr)
+    
+    df = None
+    used_header = -1
+    for header_row in [0, 1, 2, 3, 4, 5]:
+        try:
+            tmp = pd.read_excel(filepath, header=header_row)
+            if tmp.empty:
+                log(f"Header row {header_row}: empty")
+                continue
+            cols = [str(c).strip() for c in tmp.columns if str(c) != 'nan']
+            log(f"Header row {header_row}: {cols}")
+            known = ['Part', 'SKU', 'Total', 'Amount', 'Deliver', 'Qty', 'Price', '物料', '数量', '金额', '零件']
+            if any(any(k in c for k in known) for c in cols) or len(cols) >= 5:
+                df = tmp
+                used_header = header_row
+                log(f"Selected header row {header_row}")
+                break
+        except Exception as e:
+            log(f"Header row {header_row} error: {e}")
+    
+    if df is None:
+        return {'success': False, 'logs': logs, 'error': 'No valid header found'}
+    
+    # Sample first few rows
+    sample = []
+    for idx, row in df.head(5).iterrows():
+        sample.append({str(c): str(row.get(c, '')) for c in df.columns})
+    
+    return {
+        'success': True,
+        'header_row': used_header,
+        'columns': [str(c) for c in df.columns],
+        'row_count': len(df),
+        'sample_rows': sample,
+        'logs': logs
+    }
     """Parse Excel with flexible column name mapping and better error reporting."""
     try:
         df = pd.read_excel(filepath, header=0)
@@ -910,6 +1089,21 @@ def order_api(order_id):
         'parts': parts,
         'status_info': get_status_info(order['status'])
     }
+
+
+@app.route('/diagnose-excel/<int:order_id>')
+def diagnose_excel(order_id):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute('SELECT excel_file FROM orders WHERE id = ?', (order_id,))
+    row = c.fetchone()
+    conn.close()
+    if not row or not row['excel_file']:
+        return {'error': 'No Excel file for this order'}, 404
+    filepath = os.path.join(app.config['UPLOAD_FOLDER'], row['excel_file'])
+    if not os.path.exists(filepath):
+        return {'error': 'File not found on server'}, 404
+    return _diagnose_excel(filepath)
 
 
 @app.route('/health')
