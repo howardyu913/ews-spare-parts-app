@@ -8,8 +8,6 @@ services:
     envVars:
       - key: SECRET_KEY
         generateValue: true
-      - key: PYTHON_VERSION
-        value: 3.11.0
     disk:
       name: data
       mountPath: /opt/render/project/src
