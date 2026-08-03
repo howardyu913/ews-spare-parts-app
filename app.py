@@ -874,6 +874,21 @@ def health():
     return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
 
 
+@app.errorhandler(500)
+def handle_500_error(e):
+    import traceback
+    tb = traceback.format_exc()
+    app.logger.error(f"500 error: {tb}")
+    return {'error': 'Internal Server Error', 'traceback': tb}, 500
+
+
+# ====== Init ======
+UPLOAD_FOLDER.mkdir(exist_ok=True)
+init_db()
+def health():
+    return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
+
+
 # ====== Init ======
 UPLOAD_FOLDER.mkdir(exist_ok=True)
 init_db()
