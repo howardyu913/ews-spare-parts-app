@@ -169,7 +169,6 @@ def init_db():
         print(f"Migration check: {e}")
     
     conn.commit()
-    conn.commit()
     conn.close()
     print("Database initialized!")
 
@@ -192,7 +191,23 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
+def _ensure_db_initialized():
+    """Ensure database file exists with all required tables."""
+    if not DB_PATH.exists():
+        init_db()
+        return
+    # Quick check if core table exists
+    try:
+        conn = sqlite3.connect(str(DB_PATH))
+        c = conn.cursor()
+        c.execute("SELECT 1 FROM orders LIMIT 1")
+        conn.close()
+    except sqlite3.OperationalError:
+        init_db()
+
+
 def get_db():
+    _ensure_db_initialized()
     conn = sqlite3.connect(str(DB_PATH))
     conn.row_factory = sqlite3.Row
     return conn
