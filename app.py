@@ -494,8 +494,6 @@ def dashboard():
         delivered_parts = c.fetchone()[0]
         delivery_progress = round(delivered_parts / total_parts * 100) if total_parts else 0
         conn.close()
-        
-        # Flatten for template compatibility
         order_data.append({
             'id': order['id'],
             'pi_number': order['pi_number'],
@@ -508,23 +506,6 @@ def dashboard():
             'history': history,
             'total_parts': total_parts,
             'delivered_parts': delivered_parts,
-            'delivery_progress': delivery_progress
-        })
-    for order in orders:
-        info = get_status_info(order['status'])
-        conn = get_db()
-        c = conn.cursor()
-        c.execute('SELECT * FROM order_history WHERE order_id = ? ORDER BY changed_at DESC', (order['id'],))
-        history = c.fetchall()
-        c.execute('SELECT COUNT(*) FROM spare_parts WHERE order_id = ?', (order['id'],))
-        total_parts = c.fetchone()[0]
-        c.execute("SELECT COUNT(*) FROM spare_parts WHERE order_id = ? AND deliver_time = 'Delivered'", (order['id'],))
-        delivered_parts = c.fetchone()[0]
-        delivery_progress = round(delivered_parts / total_parts * 100) if total_parts else 0
-        conn.close()
-        order_data.append({
-            'order': order, 'info': info, 'history': history,
-            'total_parts': total_parts, 'delivered_parts': delivered_parts,
             'delivery_progress': delivery_progress
         })
 
@@ -883,6 +864,13 @@ def order_api(order_id):
 
 
 @app.route('/health')
+def health():
+    return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
+
+
+# ====== Init ======
+UPLOAD_FOLDER.mkdir(exist_ok=True)
+init_db()
 def health():
     return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
 
