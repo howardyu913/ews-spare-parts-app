@@ -37,7 +37,6 @@ function showDeleteModal(step) {
     btn.className = 'btn ' + msg.btnClass;
     
     if (step === 2) {
-        // Final step - submit the form
         btn.onclick = function() {
             document.getElementById('deleteOrderForm').submit();
         };
@@ -105,6 +104,38 @@ function showDeleteModal(step) {
                         </div>
                         {% endif %}
                         {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Percentage Progress Bar -->
+                <div class="card mb-4" style="border-left: 4px solid {{ order.status_info.color }};">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h5 class="mb-0" style="color: {{ order.status_info.color }};">
+                                <i class="fas fa-chart-line me-2"></i>Progress: {{ order.progress }}%
+                            </h5>
+                            <span class="badge" style="background-color: {{ order.status_info.color }};">{{ order.status }}</span>
+                        </div>
+                        <div class="progress" style="height: 20px; border-radius: 10px;">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" 
+                                 style="width: {{ order.progress }}%; background-color: {{ order.status_info.color }}; font-weight: bold;"
+                                 aria-valuenow="{{ order.progress }}" aria-valuemin="0" aria-valuemax="100">
+                                {{ order.progress }}%
+                            </div>
+                        </div>
+                        <small class="text-muted mt-1 d-block">
+                            {% if order.status == 'PI Confirmed' %}
+                                Order confirmed, awaiting placement.
+                            {% elif order.status == 'Order Placed' %}
+                                Order placed with supplier.
+                            {% elif order.status == 'Order Processing' %}
+                                Order is being processed by supplier.
+                            {% elif order.status == 'Order Delivered' %}
+                                Parts delivered, awaiting final check.
+                            {% elif order.status == 'Order Ready' %}
+                                All parts ready for shipment!
+                            {% endif %}
+                        </small>
                     </div>
                 </div>
 
@@ -184,6 +215,29 @@ function showDeleteModal(step) {
                     </button>
                     {% endif %}
                 </div>
+                
+                <!-- PHX Manual Progress Update (Order Processing only) -->
+                {% if is_phx and order.status == 'Order Processing' %}
+                <hr class="my-3">
+                <form method="POST" action="{{ url_for('update_progress', order_id=order.id) }}" class="row g-3 align-items-end">
+                    <div class="col-md-4">
+                        <label for="progress" class="form-label fw-bold" style="color: {{ order.status_info.color }};">
+                            <i class="fas fa-sliders-h me-1"></i>Update Progress
+                        </label>
+                        <div class="input-group">
+                            <input type="number" class="form-control" id="progress" name="progress" 
+                                   min="30" max="89" value="{{ order.progress }}" required>
+                            <span class="input-group-text">%</span>
+                        </div>
+                        <div class="form-text">Range: 30% - 89% (Order Processing)</div>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-warning w-100">
+                            <i class="fas fa-save me-1"></i>Update
+                        </button>
+                    </div>
+                </form>
+                {% endif %}
             </div>
         </div>
     </div>
@@ -319,6 +373,10 @@ function showDeleteModal(step) {
             <form method="POST" action="{{ url_for('update_status', order_id=order.id) }}">
                 <div class="modal-body">
                     <p>Are you sure you want to update the status to <strong>{{ order.next_status }}</strong>?</p>
+                    <p class="text-muted">Progress will be set to <strong>{{ 
+                        {'PI Confirmed': 10, 'Order Placed': 20, 'Order Processing': 30, 
+                         'Order Delivered': 90, 'Order Ready': 100}[order.next_status] 
+                    }}%</strong> automatically.</p>
                     <input type="hidden" name="status" value="{{ order.next_status }}">
                     <div class="mb-3">
                         <label for="notes" class="form-label">Notes (Optional)</label>

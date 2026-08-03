@@ -51,6 +51,7 @@ def init_db():
             pi_number TEXT UNIQUE NOT NULL,
             country TEXT NOT NULL CHECK(country IN ('Sweden', 'Switzerland', 'EU')),
             status TEXT NOT NULL DEFAULT 'PI Confirmed',
+            progress INTEGER DEFAULT 10,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             created_by INTEGER NOT NULL,
@@ -99,6 +100,18 @@ def init_db():
             FOREIGN KEY (order_id) REFERENCES orders(id)
         )
     ''')
+    
+    # 兼容旧数据库：添加 progress 列（如果不存在）
+    try:
+        c.execute('SELECT progress FROM orders LIMIT 1')
+    except sqlite3.OperationalError:
+        c.execute('ALTER TABLE orders ADD COLUMN progress INTEGER DEFAULT 10')
+        # 为已有数据设置默认进度
+        for status, default_progress in [
+            ('PI Confirmed', 10), ('Order Placed', 20), ('Order Processing', 30),
+            ('Order Delivered', 90), ('Order Ready', 100)
+        ]:
+            c.execute('UPDATE orders SET progress = ? WHERE status = ?', (default_progress, status))
     
     phx_pw = generate_password_hash('Shphoenix1', method='pbkdf2:sha256')
     
@@ -162,14 +175,20 @@ def phx_required(f):
 
 
 def get_status_info(status):
+    """Return status display info including color, icon, days limit, and default progress."""
     info = {
-        'PI Confirmed': {'color': '#3498db', 'icon': 'fa-file-contract', 'days_limit': 10},
-        'Order Placed': {'color': '#9b59b6', 'icon': 'fa-shopping-cart', 'days_limit': 14},
-        'Order Processing': {'color': '#f39c12', 'icon': 'fa-cogs', 'days_limit': None},
-        'Order Delivered': {'color': '#e67e22', 'icon': 'fa-truck', 'days_limit': None},
-        'Order Ready': {'color': '#27ae60', 'icon': 'fa-check-circle', 'days_limit': None}
+        'PI Confirmed': {'color': '#3498db', 'icon': 'fa-file-contract', 'days_limit': 10, 'default_progress': 10},
+        'Order Placed': {'color': '#9b59b6', 'icon': 'fa-shopping-cart', 'days_limit': 14, 'default_progress': 20},
+        'Order Processing': {'color': '#f39c12', 'icon': 'fa-cogs', 'days_limit': None, 'default_progress': 30},
+        'Order Delivered': {'color': '#e67e22', 'icon': 'fa-truck', 'days_limit': None, 'default_progress': 90},
+        'Order Ready': {'color': '#27ae60', 'icon': 'fa-check-circle', 'days_limit': None, 'default_progress': 100}
     }
-    return info.get(status, {'color': '#95a5a6', 'icon': 'fa-question'})
+    return info.get(status, {'color': '#95a5a6', 'icon': 'fa-question', 'days_limit': None, 'default_progress': 0})
+
+
+def get_default_progress(status):
+    """Get the default progress percentage for a given status."""
+    return get_status_info(status).get('default_progress', 0)
 
 
 def get_status_flow():
@@ -313,8 +332,6 @@ def gen_ews_excel(order_id, output_path):
     pd.DataFrame(data).to_excel(output_path, index=False)
     
     # Apply formatting
-    # Column mapping: A=Part, B=PartNo, C=SKU-PHX, D=SKU-EWS, E=FreeQty, F=Qty, G=Total, 
-    #                 H=UnitPrice, I=Amount, J=DeliverTime
     format_excel_workbook(
         output_path,
         sku_cols=[3, 4],        # C=SKU-PHX, D=SKU-EWS
@@ -444,6 +461,9 @@ def dashboard():
     for order in orders:
         d = dict(order)
         d['status_info'] = get_status_info(order['status'])
+        # 确保进度值有效，回退到默认
+        if d.get('progress') is None or d.get('progress') == 0:
+            d['progress'] = get_default_progress(order['status'])
         updated = datetime.strptime(order['updated_at'], '%Y-%m-%d %H:%M:%S')
         d['days_since_update'] = (datetime.now() - updated).days
         display.append(d)
@@ -474,6 +494,9 @@ def order_detail(order_id):
     
     d = dict(order)
     d['status_info'] = get_status_info(order['status'])
+    # 确保进度值有效，回退到默认
+    if d.get('progress') is None or d.get('progress') == 0:
+        d['progress'] = get_default_progress(order['status'])
     d['next_status'] = get_next_status(order['status'])
     d['prev_status'] = get_prev_status(order['status'])
     
@@ -521,8 +544,9 @@ def create_order():
             fname = secure_filename(f"{pi}_{excel.filename}")
             excel.save(os.path.join(app.config['UPLOAD_FOLDER'], fname))
         
-        c.execute('INSERT INTO orders (pi_number, country, status, created_by, excel_file) VALUES (?, ?, ?, ?, ?)',
-                  (pi, country, 'PI Confirmed', session['user_id'], fname))
+        # PI Confirmed 默认进度 10
+        c.execute('INSERT INTO orders (pi_number, country, status, progress, created_by, excel_file) VALUES (?, ?, ?, ?, ?, ?)',
+                  (pi, country, 'PI Confirmed', 10, session['user_id'], fname))
         oid = c.lastrowid
         c.execute('INSERT INTO order_history (order_id, status, changed_by, notes) VALUES (?, ?, ?, ?)',
                   (oid, 'PI Confirmed', session['user_id'], 'Order created'))
@@ -547,14 +571,59 @@ def update_status(order_id):
         flash('Invalid status.', 'danger')
         return redirect(url_for('order_detail', order_id=order_id))
     
+    # 获取新状态的默认进度
+    default_progress = get_default_progress(status)
+    
     conn = get_db()
     c = conn.cursor()
-    c.execute('UPDATE orders SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', (status, order_id))
+    c.execute('UPDATE orders SET status = ?, progress = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+              (status, default_progress, order_id))
     c.execute('INSERT INTO order_history (order_id, status, changed_by, notes) VALUES (?, ?, ?, ?)',
-              (order_id, status, session['user_id'], notes or f'Status updated to {status}'))
+              (order_id, status, session['user_id'], notes or f'Status updated to {status} (Progress: {default_progress}%)'))
     conn.commit()
     conn.close()
-    flash(f'Status updated to {status}.', 'success')
+    flash(f'Status updated to {status}. Progress: {default_progress}%', 'success')
+    return redirect(url_for('order_detail', order_id=order_id))
+
+
+@app.route('/order/<int:order_id>/update_progress', methods=['POST'])
+@login_required
+@phx_required
+def update_progress(order_id):
+    """PHX 手动更新 Order Processing 状态的进度百分比。"""
+    try:
+        progress = int(request.form.get('progress', '0').strip())
+    except ValueError:
+        flash('Invalid progress value.', 'danger')
+        return redirect(url_for('order_detail', order_id=order_id))
+    
+    # 限制范围 30-89（Order Processing 状态区间）
+    if progress < 30 or progress > 89:
+        flash('Progress for Order Processing must be between 30% and 89%.', 'danger')
+        return redirect(url_for('order_detail', order_id=order_id))
+    
+    conn = get_db()
+    c = conn.cursor()
+    c.execute('SELECT status, pi_number FROM orders WHERE id = ?', (order_id,))
+    order = c.fetchone()
+    if not order:
+        conn.close()
+        flash('Order not found.', 'danger')
+        return redirect(url_for('dashboard'))
+    
+    if order['status'] != 'Order Processing':
+        conn.close()
+        flash('Progress can only be manually updated when status is "Order Processing".', 'warning')
+        return redirect(url_for('order_detail', order_id=order_id))
+    
+    c.execute('UPDATE orders SET progress = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+              (progress, order_id))
+    c.execute('''INSERT INTO order_history (order_id, status, changed_by, notes)
+                 VALUES (?, ?, ?, ?)''',
+              (order_id, order['status'], session['user_id'], f'Progress manually updated to {progress}%'))
+    conn.commit()
+    conn.close()
+    flash(f'Progress updated to {progress}%.', 'success')
     return redirect(url_for('order_detail', order_id=order_id))
 
 
@@ -665,13 +734,17 @@ def revert_status(order_id):
         conn.close()
         return redirect(url_for('order_detail', order_id=order_id))
     
-    c.execute('UPDATE orders SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', (prev, order_id))
+    # 撤回时同步更新进度为上一状态的默认值
+    prev_progress = get_default_progress(prev)
+    
+    c.execute('UPDATE orders SET status = ?, progress = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+              (prev, prev_progress, order_id))
     c.execute('''INSERT INTO order_history (order_id, status, changed_by, notes)
                  VALUES (?, ?, ?, ?)''',
-              (order_id, prev, session['user_id'], f'REVERTED from {current} to {prev}'))
+              (order_id, prev, session['user_id'], f'REVERTED from {current} to {prev} (Progress: {prev_progress}%)'))
     conn.commit()
     conn.close()
-    flash(f'Status reverted from {current} to {prev}.', 'success')
+    flash(f'Status reverted from {current} to {prev}. Progress: {prev_progress}%', 'success')
     return redirect(url_for('order_detail', order_id=order_id))
 
 
