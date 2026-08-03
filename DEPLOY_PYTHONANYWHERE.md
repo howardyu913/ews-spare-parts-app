@@ -15,13 +15,12 @@ PythonAnywhere 是免费的 Python 托管平台，数据持久保存，不会休
 ```bash
 cd ~
 git clone https://github.com/howardyu913/ews-spare-parts-dashboard.git
-mv ews-spare-parts-dashboard ews-spare-parts-app
 ```
 
 ## 4. 创建虚拟环境
 
 ```bash
-cd ~/ews-spare-parts-app
+cd ~/ews-spare-parts-dashboard
 python3.10 -m venv venv
 source venv/bin/activate
 ```
@@ -36,7 +35,7 @@ pip install -r requirements.txt
 ## 6. 修改 WSGI 文件
 
 ```bash
-nano ~/ews-spare-parts-app/wsgi.py
+nano ~/ews-spare-parts-dashboard/wsgi.py
 ```
 
 把 `YOUR_USERNAME` 替换为你的 PythonAnywhere 用户名，例如 `howardyu`：
@@ -56,10 +55,10 @@ USERNAME = 'howardyu'  # <-- 改成你的用户名
 5. 点击 **Next**
 
 ### 7.1 配置 Source code
-- **Source code**: `/home/YOUR_USERNAME/ews-spare-parts-app`
+- **Source code**: `/home/YOUR_USERNAME/ews-spare-parts-dashboard`
 
 ### 7.2 配置 Working directory
-- **Working directory**: `/home/YOUR_USERNAME/ews-spare-parts-app`
+- **Working directory**: `/home/YOUR_USERNAME/ews-spare-parts-dashboard`
 
 ### 7.3 配置 WSGI
 - 点击 **WSGI configuration file** 链接
@@ -71,7 +70,7 @@ import sys
 import os
 
 USERNAME = 'YOUR_USERNAME'
-PROJECT_PATH = f'/home/{USERNAME}/ews-spare-parts-app'
+PROJECT_PATH = f'/home/{USERNAME}/ews-spare-parts-dashboard'
 
 if PROJECT_PATH not in sys.path:
     sys.path.insert(0, PROJECT_PATH)
@@ -83,23 +82,23 @@ from app import app as application
 ```
 
 ### 7.4 配置 Virtualenv
-- **Virtualenv**: `/home/YOUR_USERNAME/ews-spare-parts-app/venv`
+- **Virtualenv**: `/home/YOUR_USERNAME/ews-spare-parts-dashboard/venv`
 
 ### 7.5 配置静态文件（重要）
 滚动到 **Static files** 部分，添加：
 - **URL**: `/static/`
-- **Directory**: `/home/YOUR_USERNAME/ews-spare-parts-app/static`
+- **Directory**: `/home/YOUR_USERNAME/ews-spare-parts-dashboard/static`
 
 再添加：
 - **URL**: `/uploads/`
-- **Directory**: `/home/YOUR_USERNAME/ews-spare-parts-app/uploads`
+- **Directory**: `/home/YOUR_USERNAME/ews-spare-parts-dashboard/uploads`
 
 ## 8. 初始化数据库
 
 在 Bash Console 中执行：
 
 ```bash
-cd ~/ews-spare-parts-app
+cd ~/ews-spare-parts-dashboard
 source venv/bin/activate
 python -c "from app import init_db; init_db()"
 ```
@@ -134,7 +133,7 @@ https://YOUR_USERNAME.pythonanywhere.com
 
 4. **更新代码**: 以后更新时，在 Bash Console 中执行：
    ```bash
-   cd ~/ews-spare-parts-app
+   cd ~/ews-spare-parts-dashboard
    git pull origin main
    ```
    然后回到 Web 页面点击 **Reload**。
