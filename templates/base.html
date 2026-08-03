@@ -29,14 +29,11 @@
             padding: 4px 12px;
             border-radius: 20px;
         }
-        .sku-search-nav {
-            max-width: 280px;
-        }
     </style>
     {% block extra_css %}{% endblock %}
 </head>
 <body>
-    <!-- PHX Login Button -->
+    <!-- PHX Login Button (fixed, no scroll) -->
     {% if not session.user_id %}
     <a href="{{ url_for('phx_login') }}" class="btn btn-outline-secondary phx-login-btn">
         <i class="fas fa-lock me-1"></i>PHX Login
@@ -76,12 +73,6 @@
                     </li>
                     {% endif %}
                 </ul>
-                <form class="d-flex sku-search-nav" action="{{ url_for('search_sku') }}" method="GET">
-                    <div class="input-group input-group-sm">
-                        <input type="text" name="q" class="form-control" placeholder="Search SKU..." value="{{ request.args.get('q','') }}">
-                        <button class="btn btn-light" type="submit"><i class="fas fa-search text-primary"></i></button>
-                    </div>
-                </form>
             </div>
         </div>
     </nav>

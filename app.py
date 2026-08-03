@@ -442,6 +442,30 @@ def format_full_excel(filepath):
 
 def _compute_overall_stats(conn):
     c = conn.cursor()
+    # Total parts = SUM of total_qty (G column), not row count
+    c.execute('SELECT COALESCE(SUM(total_qty), 0) FROM spare_parts')
+    total_parts = c.fetchone()[0]
+    c.execute("SELECT COALESCE(SUM(total_qty), 0) FROM spare_parts WHERE deliver_time = 'Delivered'")
+    delivered_parts = c.fetchone()[0]
+    global_pct = round(delivered_parts / total_parts * 100) if total_parts else 0
+    country_stats = {}
+    for country in ['NORWAY', 'Switzerland', 'EU']:
+        c.execute('SELECT COALESCE(SUM(total_qty), 0) FROM spare_parts sp JOIN orders o ON sp.order_id = o.id WHERE o.country = ?', (country,))
+        c_total = c.fetchone()[0]
+        c.execute("""SELECT COALESCE(SUM(total_qty), 0) FROM spare_parts sp
+                     JOIN orders o ON sp.order_id = o.id
+                     WHERE o.country = ? AND sp.deliver_time = 'Delivered'""", (country,))
+        c_delivered = c.fetchone()[0]
+        country_stats[country] = {
+            'total': c_total,
+            'delivered': c_delivered,
+            'pct': round(c_delivered / c_total * 100) if c_total else 0
+        }
+    return {
+        'global': {'total': total_parts, 'delivered': delivered_parts, 'pct': global_pct},
+        'by_country': country_stats
+    }
+    c = conn.cursor()
     c.execute('SELECT COUNT(*) FROM spare_parts')
     total_parts = c.fetchone()[0]
     c.execute("SELECT COUNT(*) FROM spare_parts WHERE deliver_time = 'Delivered'")

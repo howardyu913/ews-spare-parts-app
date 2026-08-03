@@ -105,11 +105,13 @@ function showDeleteModal(step) {
                     </div>
                 </div>
 
-                <!-- Overdue Alert -->
+                <!-- Overdue Alert - PHX only -->
+                {% if is_phx %}
                 {% if is_overdue %}
                 <div class="alert alert-danger"><i class="fas fa-exclamation-triangle me-2"></i><strong>Overdue!</strong> {{ days_remaining|abs }} days past deadline.</div>
                 {% elif days_remaining is not none %}
                 <div class="alert alert-info"><i class="fas fa-clock me-2"></i><strong>{{ days_remaining }} days</strong> remaining for current status.</div>
+                {% endif %}
                 {% endif %}
 
                 <!-- Plan Timeline (Gantt) -->
@@ -122,10 +124,10 @@ function showDeleteModal(step) {
                             {% set delivered_date = plan_dates.plan_delivered_date %}
                             {% set ready_date = plan_dates.plan_ready_date %}
                             {% if pi_date and ready_date %}
-                                <div class="gantt-bar" style="left: 0%; width: 25%; background-color: #3498db;">PI<br><small>{{ pi_date }}</small></div>
-                                <div class="gantt-bar" style="left: 25%; width: 25%; background-color: #9b59b6;">Placed<br><small>{{ placed_date }}</small></div>
-                                <div class="gantt-bar" style="left: 50%; width: 30%; background-color: #f39c12;">Delivered<br><small>{{ delivered_date }}</small></div>
-                                <div class="gantt-bar" style="left: 80%; width: 20%; background-color: #27ae60;">Ready<br><small>{{ ready_date }}</small></div>
+                                <div class="gantt-bar" style="left: 0%; width: 25%; background-color: #3498db;"><small>{{ pi_date }}</small></div>
+                                <div class="gantt-bar" style="left: 25%; width: 25%; background-color: #9b59b6;"><small>{{ placed_date }}</small></div>
+                                <div class="gantt-bar" style="left: 50%; width: 30%; background-color: #f39c12;"><small>{{ delivered_date }}</small></div>
+                                <div class="gantt-bar" style="left: 80%; width: 20%; background-color: #27ae60;"><small>{{ ready_date }}</small></div>
                             {% else %}
                                 <div class="text-muted text-center w-100 pt-3">No plan dates available</div>
                             {% endif %}
@@ -216,35 +218,44 @@ function showDeleteModal(step) {
                     <table class="table table-striped table-hover mb-0">
                         <thead class="table-dark">
                             <tr>
-                                <th>#</th>
+                                {% if user_role in ['PHX', 'YCH'] %}
+                                <th class="text-center">#</th>
                                 <th>Part</th>
                                 <th>Part No.</th>
-                                <th>SKU-PHX</th>
-                                <th>SKU-EWS</th>
-                                <th>Free Qty</th>
-                                <th>Qty.</th>
-                                <th>Total</th>
-                                <th>Unit Price</th>
-                                <th>Amount</th>
-                                <th>Deliver Time</th>
-                                {% if user_role in ['PHX', 'YCH'] %}
+                                <th class="text-center">SKU-PHX</th>
+                                <th class="text-center">SKU-EWS</th>
+                                <th class="text-center">Free Qty</th>
+                                <th class="text-center">Qty.</th>
+                                <th class="text-center">Total</th>
+                                <th class="text-center">Unit Price</th>
+                                <th class="text-center">Amount</th>
+                                <th class="text-center">Deliver Time</th>
                                 <th>Supplier</th>
                                 <th>Delivery Date</th>
+                                {% else %}
+                                <th class="text-center">Part</th>
+                                <th class="text-center">SKU-PHX</th>
+                                <th class="text-center">SKU-EWS</th>
+                                <th class="text-center">Total</th>
+                                <th class="text-center">Unit Price</th>
+                                <th class="text-center">Amount</th>
+                                <th class="text-center">Deliver Time</th>
                                 {% endif %}
                             </tr>
                         </thead>
                         <tbody>
                             {% for part in parts %}
                             <tr>
-                                <td>{{ loop.index }}</td>
+                                {% if user_role in ['PHX', 'YCH'] %}
+                                <td class="text-center">{{ loop.index }}</td>
                                 <td>{{ part.part_name or '-' }}</td>
                                 <td>{{ part.part_no or '-' }}</td>
                                 <td class="text-center">{{ part.sku_phx or '-' }}</td>
                                 <td class="text-center">{{ part.sku_ews or '-' }}</td>
-                                <td>{{ part.free_qty or 0 }}</td>
-                                <td>{{ part.paid_qty or 0 }}</td>
-                                <td>{{ part.total_qty or 0 }}</td>
-                                <td>${{ "%.2f"|format(part.unit_price or 0) }}</td>
+                                <td class="text-center">{{ part.free_qty or 0 }}</td>
+                                <td class="text-center">{{ part.paid_qty or 0 }}</td>
+                                <td class="text-center">{{ part.total_qty or 0 }}</td>
+                                <td class="text-center">${{ "%.2f"|format(part.unit_price or 0) }}</td>
                                 <td class="text-center">${{ "%.2f"|format(part.amount or 0) }}</td>
                                 <td class="{% if part.deliver_time == 'Delivered' %}delivered-cell{% else %}text-center{% endif %}">
                                     {% if part.deliver_time == 'Delivered' %}
@@ -253,9 +264,22 @@ function showDeleteModal(step) {
                                         {{ part.deliver_time or '-' }}
                                     {% endif %}
                                 </td>
-                                {% if user_role in ['PHX', 'YCH'] %}
                                 <td>{{ part.supplier or '-' }}</td>
                                 <td>{{ part.delivery_date or '-' }}</td>
+                                {% else %}
+                                <td class="text-center">{{ part.part_name or '-' }}</td>
+                                <td class="text-center">{{ part.sku_phx or '-' }}</td>
+                                <td class="text-center">{{ part.sku_ews or '-' }}</td>
+                                <td class="text-center">{{ part.total_qty or 0 }}</td>
+                                <td class="text-center">${{ "%.2f"|format(part.unit_price or 0) }}</td>
+                                <td class="text-center">${{ "%.2f"|format(part.amount or 0) }}</td>
+                                <td class="{% if part.deliver_time == 'Delivered' %}delivered-cell{% else %}text-center{% endif %}">
+                                    {% if part.deliver_time == 'Delivered' %}
+                                        <i class="fas fa-check-circle me-1"></i>Delivered
+                                    {% else %}
+                                        {{ part.deliver_time or '-' }}
+                                    {% endif %}
+                                </td>
                                 {% endif %}
                             </tr>
                             {% endfor %}
