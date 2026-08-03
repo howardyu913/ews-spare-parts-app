@@ -161,18 +161,18 @@ function cardDeleteNext() {
 <div class="row g-4">
     {% for order in orders %}
     <div class="col-md-6 col-lg-4">
-        <div class="card order-card h-100 shadow-sm" onclick="window.location.href='{{ url_for('order_detail', order_id=order.id) }}'" style="cursor: pointer;">
+        <div class="card order-card h-100 shadow-sm" onclick="window.location.href='{{ url_for('order_detail', order_id=order['id']) }}'" style="cursor: pointer;">
             <div class="card-header d-flex justify-content-between align-items-center"
-                 style="background-color: {{ order.status_info.color }}; color: white;">
-                <span class="fw-bold">{{ order.pi_number }}</span>
+                 style="background-color: {{ order['status_info']['color'] }}; color: white;">
+                <span class="fw-bold">{{ order['pi_number'] }}</span>
                 <div>
-                    <span class="badge bg-light me-2" style="color: {{ order.status_info.color }};">
-                        {{ order.country }}
+                    <span class="badge bg-light me-2" style="color: {{ order['status_info']['color'] }};">
+                        {{ order['country'] }}
                     </span>
                     {% if is_phx %}
-                    <form id="cardDeleteForm_{{ order.id }}" method="POST" action="{{ url_for('delete_order', order_id=order.id) }}" style="display:none;"></form>
+                    <form id="cardDeleteForm_{{ order.id }}" method="POST" action="{{ url_for('delete_order', order_id=order['id']) }}" style="display:none;"></form>
                     <button type="button" class="btn btn-sm btn-danger" style="font-size:0.7rem; padding:2px 6px;"
-                            onclick="event.stopPropagation(); showCardDeleteModal({{ order.id }}, '{{ order.pi_number }}');">
+                            onclick="event.stopPropagation(); showCardDeleteModal({{ order.id }}, '{{ order['pi_number'] }}');">
                         <i class="fas fa-trash"></i>
                     </button>
                     {% endif %}
@@ -180,42 +180,42 @@ function cardDeleteNext() {
             </div>
             <div class="card-body">
                 <div class="d-flex align-items-center mb-3">
-                    <div class="status-icon me-3" style="color: {{ order.status_info.color }};">
-                        <i class="fas fa-{{ order.status_info.icon }} fa-2x"></i>
+                    <div class="status-icon me-3" style="color: {{ order['status_info']['color'] }};">
+                        <i class="fas fa-{{ order['status_info']['icon'] }} fa-2x"></i>
                     </div>
                     <div>
-                        <h6 class="mb-0">{{ order.status }}</h6>
-                        <small class="text-muted">{{ order.progress }}% overall</small>
+                        <h6 class="mb-0">{{ order['status'] }}</h6>
+                        <small class="text-muted">{{ order['progress'] }}% overall</small>
                     </div>
                 </div>
                 
                 <!-- Order Progress Bar -->
                 <div class="d-flex justify-content-between align-items-center mb-1">
-                    <small class="fw-bold" style="color: {{ order.status_info.color }};">{{ order.progress }}%</small>
-                    <small class="text-muted">{{ order.status }}</small>
+                    <small class="fw-bold" style="color: {{ order['status_info']['color'] }};">{{ order['progress'] }}%</small>
+                    <small class="text-muted">{{ order['status'] }}</small>
                 </div>
                 <div class="progress mb-2" style="height: 8px; border-radius: 4px;">
                     <div class="progress-bar" role="progressbar" 
-                         style="width: {{ order.progress }}%; background-color: {{ order.status_info.color }};"
-                         aria-valuenow="{{ order.progress }}" aria-valuemin="0" aria-valuemax="100">
+                         style="width: {{ order['progress'] }}%; background-color: {{ order['status_info']['color'] }};"
+                         aria-valuenow="{{ order['progress'] }}" aria-valuemin="0" aria-valuemax="100">
                     </div>
                 </div>
                 
                 <!-- Part Delivery Progress -->
                 <div class="d-flex justify-content-between align-items-center mb-1">
-                    <small class="text-success fw-bold">{{ order.delivery_progress }}% delivered</small>
-                    <small class="text-muted">{{ order.delivered_parts }}/{{ order.total_parts }} parts</small>
+                    <small class="text-success fw-bold">{{ order['delivery_progress'] }}% delivered</small>
+                    <small class="text-muted">{{ order['delivered_parts'] }}/{{ order['total_parts'] }} parts</small>
                 </div>
                 <div class="progress mb-3" style="height: 6px; border-radius: 3px;">
                     <div class="progress-bar bg-success" role="progressbar" 
-                         style="width: {{ order.delivery_progress }}%;"
-                         aria-valuenow="{{ order.delivery_progress }}" aria-valuemin="0" aria-valuemax="100">
+                         style="width: {{ order['delivery_progress'] }}%;"
+                         aria-valuenow="{{ order['delivery_progress'] }}" aria-valuemin="0" aria-valuemax="100">
                     </div>
                 </div>
                 
                 <div class="mt-2 text-end">
                     <small class="text-muted">
-                        <i class="far fa-calendar me-1"></i>{{ order.created_at[:10] }}
+                        <i class="far fa-calendar me-1"></i>{{ order['created_at'][:10] }}
                     </small>
                 </div>
             </div>

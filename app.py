@@ -887,6 +887,13 @@ def health():
     return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
 
 
+# ====== Init ======
+UPLOAD_FOLDER.mkdir(exist_ok=True)
+init_db()
+def health():
+    return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
+
+
 @app.errorhandler(500)
 def handle_500_debug(e):
     import traceback

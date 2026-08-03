@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block title %}Order {{ order.pi_number }} - EWS Spare Parts Tracking{% endblock %}
+{% block title %}Order {{ order['pi_number'] }} - EWS Spare Parts Tracking{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -18,9 +18,9 @@
 <script>
 let deleteStep = 0;
 const deleteMessages = [
-    { title: 'Confirm Delete - Step 1/3', body: 'Delete order <strong>{{ order.pi_number }}</strong>?', btn: 'Yes, delete', btnClass: 'btn-warning' },
+    { title: 'Confirm Delete - Step 1/3', body: 'Delete order <strong>{{ order['pi_number'] }}</strong>?', btn: 'Yes, delete', btnClass: 'btn-warning' },
     { title: 'Confirm Delete - Step 2/3', body: 'All data will be permanently removed.', btn: 'Continue', btnClass: 'btn-danger' },
-    { title: 'FINAL - Step 3/3', body: '<strong>FINAL:</strong> Permanently delete <strong>{{ order.pi_number }}</strong>?', btn: 'PERMANENTLY DELETE', btnClass: 'btn-danger' }
+    { title: 'FINAL - Step 3/3', body: '<strong>FINAL:</strong> Permanently delete <strong>{{ order['pi_number'] }}</strong>?', btn: 'PERMANENTLY DELETE', btnClass: 'btn-danger' }
 ];
 function showDeleteModal(step) {
     deleteStep = step;
@@ -43,7 +43,7 @@ function showDeleteModal(step) {
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}">Dashboard</a></li>
-                <li class="breadcrumb-item active">{{ order.pi_number }}</li>
+                <li class="breadcrumb-item active">{{ order['pi_number'] }}</li>
             </ol>
         </nav>
     </div>
@@ -56,18 +56,18 @@ function showDeleteModal(step) {
             <div class="card-header d-flex justify-content-between align-items-center"
                  style="background-color: {{ info.color }}; color: white;">
                 <div>
-                    <h4 class="mb-0"><i class="fas fa-{{ info.icon }} me-2"></i>{{ order.pi_number }}</h4>
-                    <small>{{ order.country }} | Created by {{ creator_name }}</small>
+                    <h4 class="mb-0"><i class="fas fa-{{ info.icon }} me-2"></i>{{ order['pi_number'] }}</h4>
+                    <small>{{ order['country'] }} | Created by {{ creator_name }}</small>
                 </div>
-                <span class="badge bg-light fs-6" style="color: {{ info.color }};">{{ order.status }}</span>
+                <span class="badge bg-light fs-6" style="color: {{ info.color }};">{{ order['status'] }}</span>
             </div>
             <div class="card-body">
                 <!-- Status Flow -->
                 <div class="status-flow mb-4">
                     <div class="d-flex justify-content-between">
                         {% for status in status_flow %}
-                        {% set is_current = (status == order.status) %}
-                        {% set is_past = (status_flow.index(status) < status_flow.index(order.status)) %}
+                        {% set is_current = (status == order['status']) %}
+                        {% set is_past = (status_flow.index(status) < status_flow.index(order['status'])) %}
                         <div class="status-step text-center flex-fill">
                             <div class="status-circle mx-auto mb-2 {% if is_current %}active{% elif is_past %}completed{% endif %}"
                                  style="{% if is_current %}background-color: {{ info.color }};{% elif is_past %}background-color: #27ae60;{% else %}background-color: #dee2e6; color:#6c757d;{% endif %}">
@@ -94,13 +94,13 @@ function showDeleteModal(step) {
                 <div class="card mb-3" style="border-left: 4px solid {{ info.color }};">
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-center mb-2">
-                            <h5 class="mb-0" style="color: {{ info.color }};"><i class="fas fa-chart-line me-2"></i>Progress: {{ order.progress }}%</h5>
-                            <span class="badge" style="background-color: {{ info.color }};">{{ order.status }}</span>
+                            <h5 class="mb-0" style="color: {{ info.color }};"><i class="fas fa-chart-line me-2"></i>Progress: {{ order['progress'] }}%</h5>
+                            <span class="badge" style="background-color: {{ info.color }};">{{ order['status'] }}</span>
                         </div>
                         <div class="progress" style="height: 20px; border-radius: 10px;">
                             <div class="progress-bar" role="progressbar" 
-                                 style="width: {{ order.progress }}%; background-color: {{ info.color }}; font-weight: bold;"
-                                 aria-valuenow="{{ order.progress }}" aria-valuemin="0" aria-valuemax="100">{{ order.progress }}%</div>
+                                 style="width: {{ order['progress'] }}%; background-color: {{ info.color }}; font-weight: bold;"
+                                 aria-valuenow="{{ order['progress'] }}" aria-valuemin="0" aria-valuemax="100">{{ order['progress'] }}%</div>
                         </div>
                     </div>
                 </div>
@@ -138,7 +138,7 @@ function showDeleteModal(step) {
                         
                         {% if is_phx %}
                         <hr>
-                        <form method="POST" action="{{ url_for('update_plan_dates', order_id=order.id) }}" class="row g-2 align-items-end">
+                        <form method="POST" action="{{ url_for('update_plan_dates', order_id=order['id']) }}" class="row g-2 align-items-end">
                             <div class="col-md-3">
                                 <label class="form-label small text-muted">Order Placed (+10d)</label>
                                 <input type="date" name="plan_placed_date" class="form-control form-control-sm" value="{{ plan_dates.plan_placed_date or '' }}">
@@ -162,11 +162,11 @@ function showDeleteModal(step) {
                 <!-- Order Info -->
                 <div class="row">
                     <div class="col-md-6">
-                        <p><strong><i class="far fa-calendar me-2"></i>Created:</strong> {{ order.created_at[:19] if order.created_at else '-' }}</p>
-                        <p><strong><i class="far fa-clock me-2"></i>Updated:</strong> {{ order.updated_at[:19] if order.updated_at else '-' }}</p>
+                        <p><strong><i class="far fa-calendar me-2"></i>Created:</strong> {{ order['created_at'][:19] if order['created_at'] else '-' }}</p>
+                        <p><strong><i class="far fa-clock me-2"></i>Updated:</strong> {{ order['updated_at'][:19] if order['updated_at'] else '-' }}</p>
                     </div>
                     <div class="col-md-6">
-                        <p><strong><i class="fas fa-globe me-2"></i>Country:</strong> {{ order.country }}</p>
+                        <p><strong><i class="fas fa-globe me-2"></i>Country:</strong> {{ order['country'] }}</p>
                         <p><strong><i class="fas fa-user me-2"></i>By:</strong> {{ creator_name }}</p>
                     </div>
                 </div>
@@ -185,17 +185,17 @@ function showDeleteModal(step) {
                     {% if user_role in ['PHX', 'YCH'] %}
                     <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#uploadModal"><i class="fas fa-upload me-2"></i>Upload Excel</button>
                     {% endif %}
-                    <a href="{{ url_for('download_excel', order_id=order.id) }}" class="btn btn-success"><i class="fas fa-download me-2"></i>Download Excel</a>
+                    <a href="{{ url_for('download_excel', order_id=order['id']) }}" class="btn btn-success"><i class="fas fa-download me-2"></i>Download Excel</a>
                     {% if is_phx and next_status %}
                     <button class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#statusModal"><i class="fas fa-arrow-right me-2"></i>Update to {{ next_status }}</button>
                     {% endif %}
                     {% if is_phx and prev_status %}
-                    <form method="POST" action="{{ url_for('revert_status', order_id=order.id) }}" style="display:inline;" onsubmit="return confirm('Revert to {{ prev_status }}?');">
+                    <form method="POST" action="{{ url_for('revert_status', order_id=order['id']) }}" style="display:inline;" onsubmit="return confirm('Revert to {{ prev_status }}?');">
                         <button type="submit" class="btn btn-outline-warning"><i class="fas fa-undo me-2"></i>Revert</button>
                     </form>
                     {% endif %}
                     {% if is_phx %}
-                    <form id="deleteOrderForm" method="POST" action="{{ url_for('delete_order', order_id=order.id) }}" style="display:none;"></form>
+                    <form id="deleteOrderForm" method="POST" action="{{ url_for('delete_order', order_id=order['id']) }}" style="display:none;"></form>
                     <button type="button" class="btn btn-outline-danger" onclick="showDeleteModal(0);"><i class="fas fa-trash me-2"></i>Delete</button>
                     {% endif %}
                 </div>
@@ -308,7 +308,7 @@ function showDeleteModal(step) {
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="modal-header"><h5 class="modal-title">Upload Excel</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-            <form method="POST" action="{{ url_for('upload_excel', order_id=order.id) }}" enctype="multipart/form-data">
+            <form method="POST" action="{{ url_for('upload_excel', order_id=order['id']) }}" enctype="multipart/form-data">
                 <div class="modal-body">
                     <input type="file" class="form-control" name="excel_file" accept=".xlsx,.xls" required>
                 </div>
@@ -327,7 +327,7 @@ function showDeleteModal(step) {
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="modal-header"><h5 class="modal-title">Update to {{ next_status }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-            <form method="POST" action="{{ url_for('update_status', order_id=order.id) }}">
+            <form method="POST" action="{{ url_for('update_status', order_id=order['id']) }}">
                 <div class="modal-body">
                     <input type="hidden" name="new_status" value="{{ next_status }}">
                     <p>Update status to <strong>{{ next_status }}</strong>?</p>
