@@ -193,27 +193,15 @@ def allowed_file(filename):
 
 def _ensure_db_initialized():
     """Ensure database file exists with all required tables."""
-    """Ensure database file exists with all required tables."""
     if not DB_PATH.exists():
         init_db()
         return
-    # Check all core tables exist
     required_tables = ['users', 'orders', 'order_history', 'spare_parts']
     try:
         conn = sqlite3.connect(str(DB_PATH))
         c = conn.cursor()
         for table in required_tables:
             c.execute(f"SELECT 1 FROM {table} LIMIT 1")
-        conn.close()
-    except sqlite3.OperationalError:
-        init_db()
-        init_db()
-        return
-    # Quick check if core table exists
-    try:
-        conn = sqlite3.connect(str(DB_PATH))
-        c = conn.cursor()
-        c.execute("SELECT 1 FROM orders LIMIT 1")
         conn.close()
     except sqlite3.OperationalError:
         init_db()
@@ -333,37 +321,99 @@ def format_excel_workbook(filepath, sku_cols=None, center_cols=None, date_cols=N
 
 
 def parse_excel(filepath, order_id):
+    """Parse Excel with flexible column name mapping and better error reporting."""
     try:
         df = pd.read_excel(filepath, header=0)
+        
+        # Debug: print actual column names found
+        print(f"Excel columns found: {list(df.columns)}")
+        
+        # Column name mapping (flexible matching)
+        col_map = {}
+        for col in df.columns:
+            col_str = str(col).strip()
+            if col_str in ['Part', 'part', 'Part Name', '物料名称']:
+                col_map['part'] = col_str
+            elif col_str in ['Part No.', 'Part No', 'part_no', 'Part Number']:
+                col_map['part_no'] = col_str
+            elif col_str in ['SKU-PHX', 'SKU PHX', 'sku_phx', 'SKU_PHX']:
+                col_map['sku_phx'] = col_str
+            elif col_str in ['SKU-EWS', 'SKU EWS', 'sku_ews', 'SKU_EWS']:
+                col_map['sku_ews'] = col_str
+            elif col_str in ['Free Quantity', 'Free Qty', 'Free', '免费数量']:
+                col_map['free_qty'] = col_str
+            elif col_str in ['Qty.', 'Qty', 'Quantity', 'Paid Qty', '数量']:
+                col_map['paid_qty'] = col_str
+            elif col_str in ['Total', 'total', 'Total Qty', '总数量']:
+                col_map['total'] = col_str
+            elif col_str in ['Unit Price', 'UnitPrice', 'unit_price', '单价']:
+                col_map['unit_price'] = col_str
+            elif col_str in ['Amount', 'amount', 'Total Amount', '金额']:
+                col_map['amount'] = col_str
+            elif col_str in ['Deliver Time', 'DeliverTime', 'deliver_time', 'Delivery Time', '交付时间']:
+                col_map['deliver_time'] = col_str
+            elif col_str in ['Supplier', '供应商']:
+                col_map['supplier'] = col_str
+            elif col_str in ['Delivery Date', 'delivery_date', '交期']:
+                col_map['delivery_date'] = col_str
+            elif col_str in ['Order Date', 'order_date', '下单日期']:
+                col_map['order_date'] = col_str
+        
+        print(f"Column mapping: {col_map}")
+        
         conn = get_db()
         c = conn.cursor()
         c.execute('DELETE FROM spare_parts WHERE order_id = ?', (order_id,))
-        for _, row in df.iterrows():
+        
+        inserted = 0
+        for idx, row in df.iterrows():
             try:
-                deliver_time = str(row.get('Deliver Time', '')).strip()
+                deliver_time = str(row.get(col_map.get('deliver_time', 'Deliver Time'), '')).strip()
+                
+                def safe_int(val, default=0):
+                    try:
+                        return int(float(val)) if val and str(val).strip() else default
+                    except:
+                        return default
+                
+                def safe_float(val, default=0.0):
+                    try:
+                        return float(val) if val and str(val).strip() else default
+                    except:
+                        return default
+                
+                part_name = str(row.get(col_map.get('part', 'Part'), '')).strip()
+                part_no = str(row.get(col_map.get('part_no', 'Part No.'), '')).strip()
+                sku_phx = str(row.get(col_map.get('sku_phx', 'SKU-PHX'), '')).strip()
+                sku_ews = str(row.get(col_map.get('sku_ews', 'SKU-EWS'), '')).strip()
+                
                 c.execute("""INSERT INTO spare_parts
                     (order_id, part_name, part_no, sku_phx, sku_ews, free_qty, paid_qty, total_qty,
-                     unit_price, amount, material_name, supplier, surface, material, spec_desc,
-                     model, qty, remarks, order_date, delivery_date, deliver_time)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (order_id, str(row.get('Part', '')), str(row.get('Part No.', '')),
-                     str(row.get('SKU-PHX', '')), str(row.get('SKU-EWS', '')),
-                     int(row.get('Free Quantity', 0) or 0), int(row.get('Qty.', 0) or 0),
-                     int(row.get('Total', 0) or 0), float(row.get('Unit Price', 0) or 0),
-                     float(row.get('Amount', 0) or 0), str(row.get('物料名称', '')),
-                     str(row.get('供应商', '')), str(row.get('表面', '')), str(row.get('材质', '')),
-                     str(row.get('规格描述', '')), str(row.get('型号', '')),
-                     int(row.get('数量', 0) or 0), str(row.get('备注', '')),
-                     str(row.get('下单日期', '')), str(row.get('交期', '')),
+                     unit_price, amount, supplier, order_date, delivery_date, deliver_time)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (order_id, part_name, part_no, sku_phx, sku_ews,
+                     safe_int(row.get(col_map.get('free_qty', 'Free Quantity'))),
+                     safe_int(row.get(col_map.get('paid_qty', 'Qty.'))),
+                     safe_int(row.get(col_map.get('total', 'Total'))),
+                     safe_float(row.get(col_map.get('unit_price', 'Unit Price'))),
+                     safe_float(row.get(col_map.get('amount', 'Amount'))),
+                     str(row.get(col_map.get('supplier', 'Supplier'), '')).strip(),
+                     str(row.get(col_map.get('order_date', '下单日期'), '')).strip(),
+                     str(row.get(col_map.get('delivery_date', '交期'), '')).strip(),
                      deliver_time))
+                inserted += 1
             except Exception as e:
-                print(f"Row error: {e}")
+                print(f"Row {idx} error: {e}")
                 continue
+        
         conn.commit()
         conn.close()
-        return True
+        print(f"Successfully inserted {inserted} parts")
+        return inserted > 0
     except Exception as e:
         print(f"Parse error: {e}")
+        import traceback
+        traceback.print_exc()
         return False
 
 
@@ -465,29 +515,6 @@ def _compute_overall_stats(conn):
         'global': {'total': total_parts, 'delivered': delivered_parts, 'pct': global_pct},
         'by_country': country_stats
     }
-    c = conn.cursor()
-    c.execute('SELECT COUNT(*) FROM spare_parts')
-    total_parts = c.fetchone()[0]
-    c.execute("SELECT COUNT(*) FROM spare_parts WHERE deliver_time = 'Delivered'")
-    delivered_parts = c.fetchone()[0]
-    global_pct = round(delivered_parts / total_parts * 100) if total_parts else 0
-    country_stats = {}
-    for country in ['NORWAY', 'Switzerland', 'EU']:
-        c.execute('SELECT COUNT(*) FROM spare_parts sp JOIN orders o ON sp.order_id = o.id WHERE o.country = ?', (country,))
-        c_total = c.fetchone()[0]
-        c.execute("""SELECT COUNT(*) FROM spare_parts sp
-                     JOIN orders o ON sp.order_id = o.id
-                     WHERE o.country = ? AND sp.deliver_time = 'Delivered'""", (country,))
-        c_delivered = c.fetchone()[0]
-        country_stats[country] = {
-            'total': c_total,
-            'delivered': c_delivered,
-            'pct': round(c_delivered / c_total * 100) if c_total else 0
-        }
-    return {
-        'global': {'total': total_parts, 'delivered': delivered_parts, 'pct': global_pct},
-        'by_country': country_stats
-    }
 
 
 # ====== Routes ======
@@ -512,9 +539,10 @@ def dashboard():
         c = conn.cursor()
         c.execute('SELECT * FROM order_history WHERE order_id = ? ORDER BY changed_at DESC', (order['id'],))
         history = c.fetchall()
-        c.execute('SELECT COUNT(*) FROM spare_parts WHERE order_id = ?', (order['id'],))
+        # Use SUM(total_qty) instead of COUNT(*) for accurate part quantities
+        c.execute('SELECT COALESCE(SUM(total_qty), 0) FROM spare_parts WHERE order_id = ?', (order['id'],))
         total_parts = c.fetchone()[0]
-        c.execute("SELECT COUNT(*) FROM spare_parts WHERE order_id = ? AND deliver_time = 'Delivered'", (order['id'],))
+        c.execute("SELECT COALESCE(SUM(total_qty), 0) FROM spare_parts WHERE order_id = ? AND deliver_time = 'Delivered'", (order['id'],))
         delivered_parts = c.fetchone()[0]
         delivery_progress = round(delivered_parts / total_parts * 100) if total_parts else 0
         conn.close()
@@ -600,9 +628,6 @@ def order_detail(order_id):
                            creator_name=creator_name, days_since_update=days_since_update,
                            is_overdue=is_overdue, days_remaining=days_remaining,
                            is_phx=is_phx(), user_role=get_current_role())
-
-
-@app.route('/order/<int:order_id>/update_plan_dates', methods=['POST'])
 
 
 @app.route('/order/<int:order_id>/update_plan_dates', methods=['POST'])
@@ -892,66 +917,12 @@ def health():
     return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
 
 
-# ====== Init ======
-UPLOAD_FOLDER.mkdir(exist_ok=True)
-init_db()
-def health():
-    return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
-
-
-@app.errorhandler(500)
-def handle_500_debug(e):
-    import traceback
-    return {'error': '500', 'traceback': traceback.format_exc()}, 500
-
-
-# ====== Init ======
-UPLOAD_FOLDER.mkdir(exist_ok=True)
-init_db()
-def health():
-    return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
-
-
-# ====== Init ======
-UPLOAD_FOLDER.mkdir(exist_ok=True)
-init_db()
-def health():
-    return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
-
-
-@app.errorhandler(500)
-def handle_500_debug(e):
-    import traceback
-    return {'error': '500', 'traceback': traceback.format_exc()}, 500
-
-
-# ====== Init ======
-UPLOAD_FOLDER.mkdir(exist_ok=True)
-init_db()
-def health():
-    return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
-
-
-# ====== Init ======
-UPLOAD_FOLDER.mkdir(exist_ok=True)
-init_db()
-def health():
-    return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
-
-
 @app.errorhandler(500)
 def handle_500_error(e):
     import traceback
     tb = traceback.format_exc()
     app.logger.error(f"500 error: {tb}")
     return {'error': 'Internal Server Error', 'traceback': tb}, 500
-
-
-# ====== Init ======
-UPLOAD_FOLDER.mkdir(exist_ok=True)
-init_db()
-def health():
-    return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
 
 
 # ====== Init ======
