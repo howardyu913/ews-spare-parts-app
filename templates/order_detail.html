@@ -122,6 +122,7 @@ function showDeleteModal(step) {
                             {% set delivered_date = plan_dates.plan_delivered_date %}
                             {% set ready_date = plan_dates.plan_ready_date %}
                             {% if pi_date and ready_date %}
+                                {# total_days calculation skipped - using fixed widths #}
                                 {% set total_days = ((ready_date|string|replace('-','')|int) - (pi_date|string|replace('-','')|int)) // 10000 * 365 + ... %}
                                 {# Simplified: use fixed proportional widths #}
                                 <div class="gantt-bar" style="left: 0%; width: 25%; background-color: #3498db;">PI<br><small>{{ pi_date }}</small></div>
