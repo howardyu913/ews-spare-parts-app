@@ -49,7 +49,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS orders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             pi_number TEXT UNIQUE NOT NULL,
-            country TEXT NOT NULL CHECK(country IN ('Sweden', 'Switzerland', 'EU')),
+            country TEXT NOT NULL CHECK(country IN ('NORWAY', 'Switzerland', 'EU')),
             status TEXT NOT NULL DEFAULT 'PI Confirmed',
             progress INTEGER DEFAULT 10,
             plan_pi_date TEXT,
@@ -133,6 +133,42 @@ def init_db():
                       (username, password, role, email))
         else:
             c.execute('UPDATE users SET password = ? WHERE username = ?', (password, username))
+    
+    # Migrate old country names: Sweden -> EU, EU -> NORWAY
+    try:
+        c.execute("SELECT 1 FROM orders WHERE country = 'Sweden' OR country = 'EU' LIMIT 1")
+        if c.fetchone():
+            c.execute("PRAGMA foreign_keys=OFF")
+            c.execute('''CREATE TABLE orders_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pi_number TEXT UNIQUE NOT NULL,
+                country TEXT NOT NULL CHECK(country IN ('NORWAY', 'Switzerland', 'EU')),
+                status TEXT NOT NULL DEFAULT 'PI Confirmed',
+                progress INTEGER DEFAULT 10,
+                plan_pi_date TEXT,
+                plan_placed_date TEXT,
+                plan_delivered_date TEXT,
+                plan_ready_date TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                created_by INTEGER NOT NULL,
+                excel_file TEXT,
+                FOREIGN KEY (created_by) REFERENCES users(id)
+            )''')
+            c.execute('''INSERT INTO orders_new
+                SELECT id, pi_number,
+                    CASE country WHEN 'Sweden' THEN 'EU' WHEN 'EU' THEN 'NORWAY' ELSE country END,
+                    status, progress, plan_pi_date, plan_placed_date, plan_delivered_date, plan_ready_date,
+                    created_at, updated_at, created_by, excel_file
+                FROM orders''')
+            c.execute("DROP TABLE orders")
+            c.execute("ALTER TABLE orders_new RENAME TO orders")
+            c.execute("PRAGMA foreign_keys=ON")
+            print("Country migration completed!")
+    except Exception as e:
+        print(f"Migration check: {e}")
+    
+    conn.commit()
     conn.commit()
     conn.close()
     print("Database initialized!")
@@ -384,7 +420,7 @@ def _compute_overall_stats(conn):
     delivered_parts = c.fetchone()[0]
     global_pct = round(delivered_parts / total_parts * 100) if total_parts else 0
     country_stats = {}
-    for country in ['Sweden', 'Switzerland', 'EU']:
+    for country in ['NORWAY', 'Switzerland', 'EU']:
         c.execute('SELECT COUNT(*) FROM spare_parts sp JOIN orders o ON sp.order_id = o.id WHERE o.country = ?', (country,))
         c_total = c.fetchone()[0]
         c.execute("""SELECT COUNT(*) FROM spare_parts sp
@@ -624,7 +660,7 @@ def logout():
 def create_order():
     if request.method == 'POST':
         pi_number = request.form.get('pi_number', '').strip()
-        country = request.form.get('country', 'Sweden')
+        country = request.form.get('country', 'NORWAY')
         file = request.files.get('excel_file')
         if not pi_number:
             flash('PI Number is required.', 'danger')
