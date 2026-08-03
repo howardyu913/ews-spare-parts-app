@@ -193,7 +193,20 @@ def allowed_file(filename):
 
 def _ensure_db_initialized():
     """Ensure database file exists with all required tables."""
+    """Ensure database file exists with all required tables."""
     if not DB_PATH.exists():
+        init_db()
+        return
+    # Check all core tables exist
+    required_tables = ['users', 'orders', 'order_history', 'spare_parts']
+    try:
+        conn = sqlite3.connect(str(DB_PATH))
+        c = conn.cursor()
+        for table in required_tables:
+            c.execute(f"SELECT 1 FROM {table} LIMIT 1")
+        conn.close()
+    except sqlite3.OperationalError:
+        init_db()
         init_db()
         return
     # Quick check if core table exists
@@ -870,6 +883,13 @@ def order_api(order_id):
 
 
 @app.route('/health')
+def health():
+    return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
+
+
+# ====== Init ======
+UPLOAD_FOLDER.mkdir(exist_ok=True)
+init_db()
 def health():
     return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
 
