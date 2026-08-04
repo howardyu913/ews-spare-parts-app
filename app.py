@@ -766,7 +766,7 @@ def search_sku():
                 'order_status': row['status'],
                 'deliver_time': status_display,
                 'is_delivered': dt == 'Delivered',
-                'qty': row['total_qty'], 'amount': row['amount']
+                'qty': row['total_qty'], 'amount': row['amount'], 'unit_price': row['unit_price']
             })
     return render_template('search_sku.html', query=q, results=results, is_phx=is_phx())
 

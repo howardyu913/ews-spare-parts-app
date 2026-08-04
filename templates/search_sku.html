@@ -60,7 +60,7 @@
                                 <td class="text-center">{{ r.sku_phx or '-' }}</td>
                                 <td class="text-center">{{ r.sku_ews or '-' }}</td>
                                 <td class="text-center">{{ r.qty or 0 }}</td>
-                                <td class="text-center">${{ "%.2f"|format(r.amount or 0) }}</td>
+                                <td class="text-center">${{ "%.2f"|format(r.unit_price or 0) }}</td>
                                 <td class="text-center">${{ "%.2f"|format(r.amount or 0) }}</td>
                                 <td class="text-center">
                                     {% if r.is_delivered %}
