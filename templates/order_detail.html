@@ -22,6 +22,31 @@ const deleteMessages = [
     { title: 'Confirm Delete - Step 2/3', body: 'All data will be permanently removed.', btn: 'Continue', btnClass: 'btn-danger' },
     { title: 'FINAL - Step 3/3', body: '<strong>FINAL:</strong> Permanently delete <strong>{{ order['pi_number'] }}</strong>?', btn: 'PERMANENTLY DELETE', btnClass: 'btn-danger' }
 ];
+function filterSkuTable() {
+    const input = document.getElementById('skuFilter');
+    const filter = input.value.toLowerCase().trim();
+    const table = document.querySelector('.table.table-striped');
+    const tbody = table.querySelector('tbody');
+    const rows = tbody.querySelectorAll('tr');
+    let visible = 0;
+    rows.forEach(row => {
+        const cells = row.querySelectorAll('td');
+        let match = false;
+        cells.forEach(cell => {
+            if (cell.textContent.toLowerCase().includes(filter)) {
+                match = true;
+            }
+        });
+        if (match || filter === '') {
+            row.style.display = '';
+            visible++;
+        } else {
+            row.style.display = 'none';
+        }
+    });
+    document.getElementById('skuFilterCount').textContent = visible + ' items';
+}
+
 function showDeleteModal(step) {
     deleteStep = step;
     const msg = deleteMessages[step];
@@ -214,6 +239,13 @@ function showDeleteModal(step) {
             <div class="card-header d-flex justify-content-between align-items-center">
                 <h5 class="mb-0"><i class="fas fa-list me-2"></i>Spare Parts List</h5>
                 <span class="badge bg-success">{{ parts|selectattr('deliver_time','equalto','Delivered')|list|length }} / {{ parts|length }} Delivered</span>
+            </div>
+            <div class="card-body border-bottom">
+                <div class="input-group input-group-sm" style="max-width: 400px;">
+                    <span class="input-group-text bg-light"><i class="fas fa-search text-muted"></i></span>
+                    <input type="text" id="skuFilter" class="form-control" placeholder="Search SKU-PHX or SKU-EWS in this order..." onkeyup="filterSkuTable()">
+                    <span class="input-group-text bg-light" id="skuFilterCount">{{ parts|length }} items</span>
+                </div>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
