@@ -320,7 +320,13 @@ def format_excel_workbook(filepath, sku_cols=None, center_cols=None, date_cols=N
     return True
 
 
-def parse_excel(filepath, order_id):
+def parse_excel(filepath, order_id, conn=None):
+    """Parse Excel with flexible column name mapping and multiple header attempts.
+    
+    Args:
+        conn: Optional existing DB connection. If provided, uses it (caller must commit/close).
+              If None, creates a new connection and manages commit/close internally.
+    """
     """Parse Excel with flexible column name mapping and multiple header attempts."""
     import sys
     
@@ -393,8 +399,10 @@ def parse_excel(filepath, order_id):
         log("ERROR: No columns could be mapped")
         return False
     
+    own_conn = conn is None
     try:
-        conn = get_db()
+        if own_conn:
+            conn = get_db()
         c = conn.cursor()
         c.execute('DELETE FROM spare_parts WHERE order_id = ?', (order_id,))
         
@@ -445,8 +453,9 @@ def parse_excel(filepath, order_id):
                 log(f"Row {idx} error: {e}")
                 continue
         
-        conn.commit()
-        conn.close()
+        if own_conn:
+            conn.commit()
+            conn.close()
         log(f"Successfully inserted {inserted} parts for order {order_id}")
         return inserted > 0
     except Exception as e:
@@ -832,7 +841,7 @@ def create_order():
             file.save(filepath)
             format_full_excel(filepath)
             c.execute('UPDATE orders SET excel_file = ? WHERE id = ?', (filename, order_id))
-            parse_excel(filepath, order_id)
+            parse_excel(filepath, order_id, conn)
         c.execute('INSERT INTO order_history (order_id, status, changed_by, notes) VALUES (?, ?, ?, ?)',
                   (order_id, 'PI Confirmed', session['user_id'], 'Order created'))
         conn.commit()
