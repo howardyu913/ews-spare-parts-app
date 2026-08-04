@@ -239,8 +239,6 @@ function showDeleteModal(step) {
                                 <th class="text-center">SKU-PHX</th>
                                 <th class="text-center">SKU-EWS</th>
                                 <th class="text-center">Total</th>
-                                <th class="text-center">Unit Price</th>
-                                <th class="text-center">Amount</th>
                                 <th class="text-center">Deliver Time</th>
                                 {% endif %}
                             </tr>
@@ -273,8 +271,6 @@ function showDeleteModal(step) {
                                 <td class="text-center">{{ part.sku_phx or '-' }}</td>
                                 <td class="text-center">{{ part.sku_ews or '-' }}</td>
                                 <td class="text-center">{{ part.total_qty or 0 }}</td>
-                                <td class="text-center">${{ "%.2f"|format(part.unit_price or 0) }}</td>
-                                <td class="text-center">${{ "%.2f"|format(part.amount or 0) }}</td>
                                 <td class="{% if part.deliver_time == 'Delivered' %}delivered-cell{% else %}text-center{% endif %}">
                                     {% if part.deliver_time == 'Delivered' %}
                                         <i class="fas fa-check-circle me-1"></i>Delivered

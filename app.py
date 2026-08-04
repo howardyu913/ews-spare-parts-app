@@ -426,10 +426,21 @@ def parse_excel(filepath, order_id, conn=None):
                     except:
                         return default
                 
+                def safe_sku(val):
+                    try:
+                        if pd.isna(val) or val is None:
+                            return ''
+                        if isinstance(val, float):
+                            if val == int(val):
+                                return str(int(val))
+                        return str(val).strip()
+                    except:
+                        return ''
+                
                 part_name = str(row.get(col_map.get('part', 'Part'), '')).strip()
                 part_no = str(row.get(col_map.get('part_no', 'Part No.'), '')).strip()
-                sku_phx = str(row.get(col_map.get('sku_phx', 'SKU-PHX'), '')).strip()
-                sku_ews = str(row.get(col_map.get('sku_ews', 'SKU-EWS'), '')).strip()
+                sku_phx = safe_sku(row.get(col_map.get('sku_phx', 'SKU-PHX'), ''))
+                sku_ews = safe_sku(row.get(col_map.get('sku_ews', 'SKU-EWS'), ''))
                 
                 if not any([part_name, part_no, sku_phx, sku_ews]):
                     continue

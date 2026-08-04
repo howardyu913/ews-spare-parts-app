@@ -44,6 +44,7 @@
                     <table class="table table-hover mb-0">
                         <thead class="table-dark">
                             <tr>
+                                <th class="text-center">Order (PI)</th>
                                 <th class="text-center">Part</th>
                                 <th class="text-center">SKU-PHX</th>
                                 <th class="text-center">SKU-EWS</th>
@@ -56,6 +57,9 @@
                         <tbody>
                             {% for r in results %}
                             <tr>
+                                <td class="text-center">
+                                    <a href="{{ url_for('order_detail', order_id=r.order_id) }}" class="badge bg-primary text-decoration-none">{{ r.pi_number }}</a>
+                                </td>
                                 <td class="text-center">{{ r.part_name or '-' }}</td>
                                 <td class="text-center">{{ r.sku_phx or '-' }}</td>
                                 <td class="text-center">{{ r.sku_ews or '-' }}</td>
