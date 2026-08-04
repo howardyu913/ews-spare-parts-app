@@ -363,34 +363,35 @@ def parse_excel(filepath, order_id, conn=None):
         return False
     
     # Column name mapping (flexible matching)
+    # Keep first match only (leftmost column in Excel wins)
     col_map = {}
     for col in df.columns:
         col_str = str(col).strip()
-        if col_str in ['Part', 'part', 'Part Name', '物料名称', '零件名称', '名称']:
+        if 'part' not in col_map and col_str in ['Part', 'part', 'Part Name', '物料名称', '零件名称', '名称']:
             col_map['part'] = col_str
-        elif col_str in ['Part No.', 'Part No', 'part_no', 'Part Number', '零件编号', '编号']:
+        elif 'part_no' not in col_map and col_str in ['Part No.', 'Part No', 'part_no', 'Part Number', '零件编号', '编号']:
             col_map['part_no'] = col_str
-        elif col_str in ['SKU-PHX', 'SKU PHX', 'sku_phx', 'SKU_PHX', 'PHX']:
+        elif 'sku_phx' not in col_map and col_str in ['SKU-PHX', 'SKU PHX', 'sku_phx', 'SKU_PHX', 'PHX']:
             col_map['sku_phx'] = col_str
-        elif col_str in ['SKU-EWS', 'SKU EWS', 'sku_ews', 'SKU_EWS', 'EWS']:
+        elif 'sku_ews' not in col_map and col_str in ['SKU-EWS', 'SKU EWS', 'sku_ews', 'SKU_EWS', 'EWS']:
             col_map['sku_ews'] = col_str
-        elif col_str in ['Free Quantity', 'Free Qty', 'Free', '免费数量']:
+        elif 'free_qty' not in col_map and col_str in ['Free Quantity', 'Free Qty', 'Free', '免费数量']:
             col_map['free_qty'] = col_str
-        elif col_str in ['Qty.', 'Qty', 'Quantity', 'Paid Qty', '数量']:
+        elif 'paid_qty' not in col_map and col_str in ['Qty.', 'Qty', 'Quantity', 'Paid Qty', '数量']:
             col_map['paid_qty'] = col_str
-        elif col_str in ['Total', 'total', 'Total Qty', '总数量', '合计']:
+        elif 'total' not in col_map and col_str in ['Total', 'total', 'Total Qty', '总数量', '合计']:
             col_map['total'] = col_str
-        elif col_str in ['Unit Price', 'UnitPrice', 'unit_price', '单价', 'Price']:
+        elif 'unit_price' not in col_map and col_str in ['Unit Price', 'UnitPrice', 'unit_price', '单价', 'Price']:
             col_map['unit_price'] = col_str
-        elif col_str in ['Amount', 'amount', 'Total Amount', '金额']:
+        elif 'amount' not in col_map and col_str in ['Amount', 'amount', 'Total Amount', '金额']:
             col_map['amount'] = col_str
-        elif col_str in ['Deliver Time', 'DeliverTime', 'deliver_time', 'Delivery Time', '交付时间', 'Delivery']:
+        elif 'deliver_time' not in col_map and col_str in ['Deliver Time', 'DeliverTime', 'deliver_time', 'Delivery Time', '交付时间', 'Delivery']:
             col_map['deliver_time'] = col_str
-        elif col_str in ['Supplier', '供应商']:
+        elif 'supplier' not in col_map and col_str in ['Supplier', '供应商']:
             col_map['supplier'] = col_str
-        elif col_str in ['Delivery Date', 'delivery_date', '交期']:
+        elif 'delivery_date' not in col_map and col_str in ['Delivery Date', 'delivery_date', '交期']:
             col_map['delivery_date'] = col_str
-        elif col_str in ['Order Date', 'order_date', '下单日期']:
+        elif 'order_date' not in col_map and col_str in ['Order Date', 'order_date', '下单日期']:
             col_map['order_date'] = col_str
     
     log(f"Column mapping: {col_map}")
